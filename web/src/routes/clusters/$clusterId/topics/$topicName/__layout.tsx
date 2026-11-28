@@ -10,6 +10,7 @@ import { MessageBrowser } from '../../../../../components/topics/MessageBrowser'
 import { MessageSearch } from '../../../../../components/topics/MessageSearch'
 import { ProduceMessageModal } from '../../../../../components/topics/ProduceMessageModal'
 import { WriteModeBanner, WriteModeGate } from '../../../../../components/shared/WriteModeControl'
+import { AclsLink } from '../../../../../components/acls/AclsLink'
 import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
 import { Button } from '#/components/ui/button'
 import { cn } from '#/lib/utils'
@@ -98,39 +99,42 @@ export function TopicLayout() {
             <span className="text-foreground font-mono text-sm">{topicName}</span>
           </div>
 
-          <WriteModeGate>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-9 min-w-32"
-                onClick={() => setShowProduce(true)}
-                disabled={!topic}
-              >
-                <Send className="h-4 w-4" />
-                Produce
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-9 min-w-40"
-                onClick={() => setShowIncrease(true)}
-                disabled={!topic}
-              >
-                <Plus className="h-4 w-4" />
-                Increase Partitions
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                className="h-9 min-w-32"
-                onClick={() => setShowDelete(true)}
-              >
-                <Trash2 className="h-4 w-4" />
-                Delete Topic
-              </Button>
-            </div>
-          </WriteModeGate>
+          <div className="flex items-center gap-2">
+            <AclsLink clusterId={clusterId} resource={`topic:${topicName}`} className="h-9" />
+            <WriteModeGate>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 min-w-32"
+                  onClick={() => setShowProduce(true)}
+                  disabled={!topic}
+                >
+                  <Send className="h-4 w-4" />
+                  Produce
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 min-w-40"
+                  onClick={() => setShowIncrease(true)}
+                  disabled={!topic}
+                >
+                  <Plus className="h-4 w-4" />
+                  Increase Partitions
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="h-9 min-w-32"
+                  onClick={() => setShowDelete(true)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Delete Topic
+                </Button>
+              </div>
+            </WriteModeGate>
+          </div>
         </div>
 
         {/* Tab bar using shadcn Tabs */}

@@ -69,6 +69,12 @@ Metrics are only available for AWS MSK connections.
 
 Write actions are hidden in read-only mode. Turn on [write mode](/docs/write-mode/).
 
+## The ACLs page shows a notice instead of ACLs
+
+- **No authorizer configured**: the brokers do not enforce ACLs. Set `authorizer.class.name` on the brokers.
+- **Not allowed to view ACLs**: the connection's principal needs Describe on the cluster to list ACLs, and Alter to change them.
+- **Access is managed by AWS IAM**: MSK authorizes IAM clients with IAM policies. See [ACLs on AWS MSK](/docs/acls/#aws-msk-with-iam).
+
 ## An offset reset did not hold
 
 The group had running consumers, which committed their own offsets after the reset. Stop all consumers in the group, then reset again.

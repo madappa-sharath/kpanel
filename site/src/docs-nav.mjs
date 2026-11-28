@@ -18,6 +18,7 @@ export const docsNav = [
       ['Messages', 'messages'],
       ['Search', 'search'],
       ['Consumer groups', 'consumer-groups'],
+      ['ACLs', 'acls'],
       ['Write mode', 'write-mode'],
     ],
   },

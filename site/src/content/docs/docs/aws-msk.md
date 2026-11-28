@@ -76,6 +76,8 @@ The permissions depend on what you use. Scope `Resource` to your clusters, topic
 - `kafka-cluster:AlterTopicDynamicConfiguration` to edit topic configs
 - `kafka-cluster:AlterGroup` to reset consumer group offsets
 
+MSK does not check Kafka ACLs for IAM clients. For an IAM connection, the [ACLs](/docs/acls/#aws-msk-with-iam) page lists the IAM actions a producer or consumer needs.
+
 A read-only example policy:
 
 ```json
