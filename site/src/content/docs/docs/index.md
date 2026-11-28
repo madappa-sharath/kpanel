@@ -20,6 +20,7 @@ It works with any Kafka-compatible cluster: self-hosted Kafka, Redpanda, Aiven, 
 - [Messages](/docs/messages/): fetch messages by offset or timestamp, tail a topic live, and produce messages.
 - [Search](/docs/search/): read up to 50,000 messages from a topic and match text or JSON fields.
 - [Consumer groups](/docs/consumer-groups/): members, committed offsets, per-partition lag, a sampled lag and throughput history, and offset reset.
+- [ACLs](/docs/acls/): list, filter, create and delete ACL bindings, with producer and consumer presets.
 - [AWS MSK](/docs/aws-msk/): cluster discovery, IAM auth and CloudWatch metrics.
 
 Changes to the cluster are locked until you turn on [write mode](/docs/write-mode/).

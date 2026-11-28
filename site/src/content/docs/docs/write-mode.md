@@ -14,6 +14,7 @@ kpanel opens read-only. Buttons that change the cluster are hidden until you tur
 - Edit a topic config value
 - Produce a message
 - Reset consumer group offsets
+- Create and delete ACLs
 
 Destructive actions also ask for confirmation. Deleting a topic needs you to type its name. Resetting offsets shows a preview of every partition that will change before you apply it.
 

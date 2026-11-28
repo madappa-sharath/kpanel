@@ -9,7 +9,7 @@ export const GET: APIRoute = async () => {
   const lines: string[] = [
     '# kpanel',
     '',
-    '> kpanel is a local Kafka GUI: a single binary that serves a web UI on your machine. It works with any Kafka-compatible cluster (SASL PLAIN, SCRAM, TLS or no auth), and for AWS MSK it authenticates with AWS_MSK_IAM using your own AWS credentials, discovers clusters, and shows CloudWatch metrics.',
+    '> kpanel is a local Kafka GUI: a single binary that serves a web UI on your machine. It works with any Kafka-compatible cluster (SASL PLAIN, SCRAM, TLS or no auth), and for AWS MSK it authenticates with AWS_MSK_IAM using your own AWS credentials, discovers clusters, and shows CloudWatch metrics. It also lists, creates and deletes Kafka ACLs.',
     '',
     'kpanel is open source (MIT) with no account. There is no separate server to deploy: the binary runs an HTTP server on your machine and opens the UI in your browser. Changes to a cluster are locked until write mode is turned on in the UI.',
     '',
