@@ -35,6 +35,8 @@ $env:VERSION='vX.Y.Z'; irm https://github.com/madappa-sharath/kpanel/releases/do
 
 Copy the command, stop kpanel, run the command, and start kpanel again. The install script verifies the archive as described in [Verify a release](/docs/installation/#verify-a-release).
 
+In the [container image](/docs/docker/), the command is `docker pull ghcr.io/madappa-sharath/kpanel:vX.Y.Z`. Pull it, then start the container with that tag. The `latest` tag moves to a release after the same 72 hours.
+
 You can dismiss the banner. It comes back when you reload the page.
 
 Your connections and keychain entries are not touched by an update.

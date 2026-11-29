@@ -6,6 +6,7 @@ export const docsNav = [
     items: [
       ['Overview', 'index'],
       ['Installation', 'installation'],
+      ['Docker', 'docker'],
       ['Connecting to Kafka', 'connecting'],
       ['AWS MSK', 'aws-msk'],
     ],

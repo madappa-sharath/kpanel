@@ -18,7 +18,7 @@ It uses the `AWS_MSK_IAM` SASL mechanism with credentials from your own AWS SDK 
 
 ## Do I need Docker, a JVM or a database?
 
-No. Download the binary and run it. Docker is only needed to run the development environment from source.
+No. Download the binary and run it. A [container image](/docs/docker/) is also available if you prefer Docker. The development environment from source uses Docker for a local Kafka broker.
 
 ## Is it free?
 
