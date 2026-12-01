@@ -27,9 +27,9 @@ Users run kpanel on their local machine. Auth to Kafka uses existing credentials
 | Component | Technology |
 |---|---|
 | Runtime/tooling | Bun (package manager, dev server, bundler) |
-| Framework | React 18 + TypeScript |
-| UI | shadcn/ui + Tailwind CSS v4 |
-| Charts | recharts (shadcn-compatible) |
+| Framework | React 19 + TypeScript |
+| UI | `@ui-sdk/react` + `@ui-sdk/core` + Tailwind CSS v4 |
+| Charts | recharts |
 | Dev server | `Bun.serve()` — proxies `/api` → Go server (HMR disabled, see `web/dev.ts`) |
 | Bundler | `Bun.build()` JS API + `bun-plugin-tailwind` |
 
@@ -39,7 +39,7 @@ No Vite, no webpack, no PostCSS config. Bun handles everything natively.
 
 ```
 ┌─────────────────────────┐         ┌──────────────────────────────────────┐
-│  React + shadcn/ui      │◄──API──►│  Go HTTP server (single binary)      │
+│  React + @ui-sdk/react  │◄──API──►│  Go HTTP server (single binary)      │
 │  Bun native bundler     │         │                                      │
 │  Bun.serve() dev server │         │  ├─ franz-go + kadm (Kafka admin)    │
 │  localhost:3000 (dev)   │         │  ├─ pkg/sasl/aws (MSK IAM auth)      │
@@ -248,12 +248,13 @@ Namespace: `AWS/Kafka`
 
 ## UI System
 
-The frontend uses **stock shadcn/ui** with the zinc color palette and full light/dark theme support. There is no custom CSS design system — no `--k-*` variables, no hand-rolled utility classes.
+The frontend uses **`@ui-sdk/react`** headless primitives styled with Tailwind CSS v4 (zinc palette, light/dark themes) via shared class helpers in `web/src/components/sdk/styles.ts`. There is no custom CSS design system — no `--k-*` variables, no Radix UI or shadcn wrappers.
 
 ### Theme
 - Light/dark toggle persisted in zustand (`appStore.theme: 'light' | 'dark' | 'system'`)
 - `main.tsx` applies/removes `.dark` on `<html>` and listens to `prefers-color-scheme` for system mode
 - Tailwind v4 dark mode: `@custom-variant dark (&:is(.dark *))` in `index.css`
+- `@layer ui-sdk;` is declared at the top of `index.css` before `@import "tailwindcss"`
 
 ### Color conventions
 ```tsx
@@ -268,40 +269,38 @@ className="text-muted-foreground"           // secondary / labels
 className="font-mono text-xs"              // code, IDs, keys only
 
 // Semantic colors (used directly, not via StatusBadge for one-off cases)
-className="text-destructive"               // errors
+className="text-destructive"               // errors and explicit denies
 className="text-amber-600 dark:text-amber-400"   // warnings
-className="text-green-600 dark:text-green-400"   // ok / connected
+className="text-emerald-600 dark:text-emerald-400"   // ok / connected / allow
 ```
 
-### Installed shadcn/ui components (`web/src/components/ui/`)
-`button` `badge` `table` `tabs` `card` `input` `separator` `skeleton` `alert` `dialog` `dropdown-menu` `select`
-
-Add new ones with: `bunx shadcn@latest add <component>`
+### UI primitives (`web/src/components/sdk/` & `web/src/components/ui/`)
+- Interactive controls: imported directly from per-component `@ui-sdk/react/<primitive>` entries and styled with `web/src/components/sdk/styles.ts`.
+- Presentational HTML/CSS primitives (`web/src/components/ui/`): `alert`, `badge`, `skeleton`, `table` (zero external dependencies).
 
 ### Shared components (`web/src/components/shared/`)
 | Component | Purpose |
 |---|---|
-| `DataTable` | Generic table wrapper using shadcn Table primitives |
-| `StatusBadge` | `ok` / `warn` / `error` / `neutral` / `msk` variants using Badge |
+| `DataTable` | Generic table wrapper using `ui/table` + `@ui-sdk/react/button` sort triggers |
+| `StatusBadge` | `ok` / `warn` / `error` / `neutral` / `msk` variants using `ui/badge` |
 | `PageHeader` | Page title + description |
 | `EmptyState` | Icon + title + description placeholder |
-| `ConfirmModal` | Destructive action confirmation using shadcn Dialog |
+| `ConfirmModal` | Destructive action confirmation using `@ui-sdk/react/alert-dialog` + `data-agent-confirm` |
+| `WriteModeControl` | Read-only / write-mode popover toggle using `@ui-sdk/react/popover` + `Switch` |
 | `ErrorBoundary` | React class error boundary with Tailwind fallback UI |
 
-### Tab navigation pattern
-Layout routes use shadcn `Tabs` + `TabsTrigger asChild` + TanStack Router `Link`. Active tab is derived from `useRouterState({ select: s => s.location.pathname })` — **not** `useRouter()` (which is not reactive to navigation).
+### Section navigation pattern
+Layout routes use semantic `<nav>` with TanStack Router `<Link>` elements (`aria-current="page"`) so native link behaviors (middle-click, open in new tab) work. Active section is derived from `useRouterState({ select: s => s.location.pathname })` — **not** `useRouter()` (which is not reactive to navigation).
 
 ```tsx
 const pathname = useRouterState({ select: (s) => s.location.pathname })
 const activeTab = pathname.endsWith('/partitions') ? 'partitions' : 'overview'
 
-<Tabs value={activeTab}>
-  <TabsList>
-    <TabsTrigger value="overview" asChild>
-      <Link to="..." params={...}>Overview</Link>
-    </TabsTrigger>
-  </TabsList>
-</Tabs>
+<nav aria-label="Topic sections">
+  <Link to="..." params={...} aria-current={activeTab === 'overview' ? 'page' : undefined}>
+    Overview
+  </Link>
+</nav>
 ```
 
 ## Commands
@@ -345,6 +344,7 @@ Environment variables:
 - Go errors: wrap with `fmt.Errorf("context: %w", err)`
 - API responses: JSON, errors use `{"error": "message"}` format
 - Connection IDs: URL-safe slugs (lowercase alphanumeric + hyphens)
-- Frontend: TypeScript strict mode, shadcn/ui conventions
+- Frontend: TypeScript strict mode, `@ui-sdk/react` primitives + Tailwind v4
 - Frontend: avoid `useEffect` for derived state, state-to-state sync, or user interaction logic — see `web/CLAUDE.md` for detailed guidelines
+- UI SDK: before using `@ui-sdk/*`, follow the `ui-sdk` skill (`.agents/skills/ui-sdk/SKILL.md`) and read `web/node_modules/@ui-sdk/react/docs/llms.txt`. To build a new component from core behaviors, search `web/node_modules/@ui-sdk/react/docs/core.md` by heading and read `rendering.md` next to it.
 - No over-engineering: build features incrementally

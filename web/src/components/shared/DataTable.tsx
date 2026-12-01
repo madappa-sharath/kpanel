@@ -1,3 +1,4 @@
+import { Button } from '@ui-sdk/react/button'
 import {
   Table,
   TableBody,
@@ -6,6 +7,7 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
+import { focusRing } from '#/components/sdk/styles'
 import { cn } from '#/lib/utils'
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 
@@ -57,21 +59,22 @@ export function DataTable<T>({
                 style={{ width: col.width }}
               >
                 {col.sortable && onSort ? (
-                  <button
-                    type="button"
+                  <Button
+                    aria-label={`Sort by ${col.header}`}
                     className={cn(
-                      'inline-flex w-full items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground',
+                      'inline-flex w-full cursor-pointer items-center gap-1.5 rounded text-sm font-medium text-muted-foreground hover:text-foreground',
                       justifyClass(col.align),
+                      focusRing,
                     )}
                     onClick={() => onSort(col.key)}
                   >
                     <span>{col.header}</span>
                     {sortKey === col.key ? (
-                      sortDir === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />
+                      sortDir === 'asc' ? <ArrowUp size={14} aria-hidden="true" /> : <ArrowDown size={14} aria-hidden="true" />
                     ) : (
-                      <ArrowUpDown size={14} className="opacity-45" />
+                      <ArrowUpDown size={14} className="opacity-45" aria-hidden="true" />
                     )}
-                  </button>
+                  </Button>
                 ) : (
                   col.header
                 )}

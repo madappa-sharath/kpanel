@@ -1,102 +1,96 @@
-// Screen-8b: Consumer Group Offsets
-
-import { useState, useMemo } from 'react'
-import { useParams } from '@tanstack/react-router'
+import { useMemo, useState } from 'react'
+import { Link, useParams } from '@tanstack/react-router'
+import {
+  Accordion,
+  AccordionHeader,
+  AccordionItem,
+  AccordionPanel,
+  AccordionTrigger,
+} from '@ui-sdk/react/accordion'
+import { Button } from '@ui-sdk/react/button'
+import { Field, FieldLabel } from '@ui-sdk/react/field'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectTrigger,
+  SelectValue,
+} from '@ui-sdk/react/select'
+import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
+import {
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  Layers,
+} from 'lucide-react'
 import { useConsumerGroup } from '../../../../../hooks/useConsumerGroups'
-import type { GroupOffset } from '../../../../../types/consumer'
-import { formatNumber } from '../../../../../lib/utils'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '#/components/ui/select'
-import { Button } from '#/components/ui/button'
-import { cn } from '#/lib/utils'
-import { ChevronRight } from 'lucide-react'
-
+import { EmptyState } from '../../../../../components/shared/EmptyState'
+import { Skeleton } from '#/components/ui/skeleton'
+import {
+  focusRing,
+  sdkButtonClass,
+  sdkSelectContentClass,
+  sdkSelectItemClass,
+  sdkSelectTriggerClass,
+  sdkSwitchClass,
+  sdkSwitchThumbClass,
+} from '#/components/sdk/styles'
+import { cn, formatNumber } from '#/lib/utils'
+import type { GroupDetail, GroupOffset } from '../../../../../types/consumer'
 
 function LagValue({ lag }: { lag: number }) {
   return (
-    <span className={cn('font-mono text-xs tabular-nums', lag > 10_000 ? 'text-destructive font-medium' : lag > 1_000 ? 'text-amber-500' : 'text-muted-foreground')}>
+    <span
+      className={cn(
+        'font-mono text-xs tabular-nums',
+        lag > 0 ? 'text-foreground' : 'text-muted-foreground',
+      )}
+    >
       {formatNumber(lag)}
-      {lag > 10_000 && ' ⚠'}
     </span>
   )
 }
 
-type TopicGroup = {
+interface TopicGroup {
   topic: string
   partitions: GroupOffset[]
   totalLag: number
+  totalCommitted: number
+  totalLogEnd: number
   maxLogEnd: number
 }
 
-function TopicRow({
-  group,
-  expanded,
-  onToggle,
-  memberMap,
-}: {
-  group: TopicGroup
-  expanded: boolean
-  onToggle: () => void
-  memberMap: Map<string, string>
-}) {
-  return (
-    <>
-      {/* Topic summary row */}
-      <tr
-        className="border-b cursor-pointer hover:bg-muted/40 transition-colors"
-        onClick={onToggle}
-      >
-        <td className="px-4 py-2.5 w-6">
-          <ChevronRight
-            size={14}
-            className={cn('text-muted-foreground transition-transform duration-150', expanded && 'rotate-90')}
-          />
-        </td>
-        <td className="px-4 py-2.5 font-mono text-sm font-medium">{group.topic}</td>
-        <td className="px-4 py-2.5 text-muted-foreground text-sm tabular-nums">{group.partitions.length}</td>
-        <td className="px-4 py-2.5 text-muted-foreground font-mono text-xs tabular-nums">—</td>
-        <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground tabular-nums">{formatNumber(group.maxLogEnd)}</td>
-        <td className="px-4 py-2.5">
-          <LagValue lag={group.totalLag} />
-        </td>
-        <td className="px-4 py-2.5" />
-      </tr>
-
-      {/* Partition detail rows */}
-      {expanded && group.partitions.map((o) => {
-        const memberLabel = o.member_id ? (memberMap.get(o.member_id) ?? o.member_id) : null
-        return (
-          <tr key={`${o.topic}-${o.partition}`} className="border-b bg-muted/20 hover:bg-muted/30">
-            <td className="px-4 py-2" />
-            <td className="px-4 py-2 text-muted-foreground text-xs pl-8">partition</td>
-            <td className="px-4 py-2 font-mono text-xs tabular-nums">{o.partition}</td>
-            <td className="px-4 py-2 font-mono text-xs text-muted-foreground tabular-nums">{formatNumber(o.committed_offset)}</td>
-            <td className="px-4 py-2 font-mono text-xs text-muted-foreground tabular-nums">{formatNumber(o.log_end_offset)}</td>
-            <td className="px-4 py-2">
-              <LagValue lag={o.lag} />
-            </td>
-            <td className="px-4 py-2 font-mono text-xs text-muted-foreground truncate max-w-[180px]">
-              {memberLabel ?? <span className="opacity-30">—</span>}
-            </td>
-          </tr>
-        )
-      })}
-    </>
-  )
+export interface GroupOffsetsViewProps {
+  clusterId: string
+  group?: GroupDetail
+  isLoading?: boolean
+  error?: Error | null
 }
 
-export function GroupOffsetsPage() {
-  const { clusterId, groupId } = useParams({ strict: false }) as {
-    clusterId: string
-    groupId: string
-  }
-  const { data: group, isLoading, error } = useConsumerGroup(clusterId, groupId)
-  const [topicFilter, setTopicFilter] = useState('')
+export function GroupOffsetsView({
+  clusterId,
+  group,
+  isLoading = false,
+  error = null,
+}: GroupOffsetsViewProps) {
+  const [topicFilter, setTopicFilter] = useState('all')
   const [sortByLag, setSortByLag] = useState(false)
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const [laggingOnly, setLaggingOnly] = useState(false)
+  const [openTopics, setOpenTopics] = useState<string[]>([])
 
   const topics = useMemo(
-    () => Array.from(new Set((group?.offsets ?? []).map((o) => o.topic))).sort(),
+    () =>
+      Array.from(new Set((group?.offsets ?? []).map((o) => o.topic))).sort(),
     [group],
+  )
+
+  const topicSelectItems = useMemo(
+    () => [
+      { value: 'all', label: `All topics (${topics.length})` },
+      ...topics.map((t) => ({ value: t, label: t })),
+    ],
+    [topics],
   )
 
   const memberMap = useMemo(() => {
@@ -114,101 +108,309 @@ export function GroupOffsetsPage() {
       if (!map.has(o.topic)) map.set(o.topic, [])
       map.get(o.topic)!.push(o)
     }
-    let groups = Array.from(map.entries()).map(([topic, partitions]) => ({
-      topic,
-      partitions: partitions.sort((a, b) => a.partition - b.partition),
-      totalLag: partitions.reduce((s, p) => s + p.lag, 0),
-      maxLogEnd: Math.max(...partitions.map((p) => p.log_end_offset)),
-    }))
-    if (topicFilter) groups = groups.filter((g) => g.topic === topicFilter)
-    if (sortByLag) groups = [...groups].sort((a, b) => b.totalLag - a.totalLag)
-    else groups = groups.sort((a, b) => a.topic.localeCompare(b.topic))
-    return groups
-  }, [group, topicFilter, sortByLag])
-
-  const allExpanded = topicGroups.length > 0 && topicGroups.every((g) => expanded.has(g.topic))
-
-  function toggleAll() {
-    if (allExpanded) {
-      setExpanded(new Set())
-    } else {
-      setExpanded(new Set(topicGroups.map((g) => g.topic)))
-    }
-  }
-
-  function toggleTopic(topic: string) {
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      if (next.has(topic)) next.delete(topic)
-      else next.add(topic)
-      return next
+    let groups = Array.from(map.entries()).map(([topic, rawPartitions]) => {
+      const partitions = rawPartitions
+        .filter((p) => !laggingOnly || p.lag > 0)
+        .sort((a, b) => (sortByLag ? b.lag - a.lag : a.partition - b.partition))
+      return {
+        topic,
+        partitions,
+        totalLag: partitions.reduce((s, p) => s + p.lag, 0),
+        totalCommitted: partitions.reduce(
+          (s, p) => s + Math.max(0, p.committed_offset),
+          0,
+        ),
+        totalLogEnd: partitions.reduce(
+          (s, p) => s + Math.max(0, p.log_end_offset),
+          0,
+        ),
+        maxLogEnd: partitions.length
+          ? Math.max(...partitions.map((p) => p.log_end_offset))
+          : 0,
+      }
     })
+    groups = groups.filter((g) => g.partitions.length > 0)
+    if (topicFilter !== 'all') {
+      groups = groups.filter((g) => g.topic === topicFilter)
+    }
+    if (sortByLag) {
+      groups = [...groups].sort(
+        (a, b) => b.totalLag - a.totalLag || a.topic.localeCompare(b.topic),
+      )
+    } else {
+      groups = groups.sort((a, b) => a.topic.localeCompare(b.topic))
+    }
+    return groups
+  }, [group, topicFilter, sortByLag, laggingOnly])
+
+  const visibleTopicNames = topicGroups.map((g) => g.topic)
+  const allExpanded =
+    visibleTopicNames.length > 0 &&
+    visibleTopicNames.every((t) => openTopics.includes(t))
+
+  function handleToggleAll() {
+    setOpenTopics(allExpanded ? [] : visibleTopicNames)
   }
 
-  if (isLoading) return <div className="p-6 text-muted-foreground">Loading…</div>
-  if (error) return <div className="p-6 text-destructive">{(error as Error).message}</div>
+  if (isLoading) {
+    return (
+      <div className="mx-auto w-full max-w-7xl p-6">
+        <div className="overflow-hidden rounded-xl border border-border bg-card">
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className={cn(
+                'flex items-center justify-between gap-4 px-4 py-3.5',
+                i < 2 && 'border-b border-border',
+              )}
+            >
+              <Skeleton className="h-4 w-48" />
+              <Skeleton className="h-4 w-24" />
+            </div>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="mx-auto w-full max-w-7xl p-6">
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+        >
+          {error.message}
+        </div>
+      </div>
+    )
+  }
+
   if (!group) return null
 
   return (
-    <div className="p-6">
-      <div className="flex gap-2 mb-4 items-center">
-        <Select value={topicFilter || 'all'} onValueChange={(v) => setTopicFilter(v === 'all' ? '' : v)}>
-          <SelectTrigger className="w-56">
-            <SelectValue placeholder="All topics" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All topics ({topics.length})</SelectItem>
-            {topics.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <label className="flex items-center gap-1.5 text-sm text-muted-foreground cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={sortByLag}
-            onChange={(e) => setSortByLag(e.target.checked)}
-          />
-          Sort by lag
-        </label>
-        <div className="ml-auto">
-          <Button variant="ghost" size="sm" onClick={toggleAll} className="text-xs text-muted-foreground">
-            {allExpanded ? 'Collapse all' : 'Expand all'}
-          </Button>
+    <div className="mx-auto w-full max-w-7xl p-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <Select
+            items={topicSelectItems}
+            value={topicFilter}
+            onValueChange={(next) => setTopicFilter(next ?? 'all')}
+          >
+            <SelectTrigger
+              aria-label="Filter by topic"
+              className={cn(sdkSelectTriggerClass, 'w-60')}
+            >
+              <SelectValue />
+              <ChevronDown
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+            </SelectTrigger>
+            <SelectContent sideOffset={4} className={sdkSelectContentClass}>
+              {topicSelectItems.map((item) => (
+                <SelectItem
+                  key={item.value}
+                  value={item.value}
+                  className={cn(
+                    sdkSelectItemClass,
+                    item.value !== 'all' && 'font-mono',
+                  )}
+                >
+                  <span className="truncate">{item.label}</span>
+                  <SelectItemIndicator>
+                    <Check className="size-3.5" aria-hidden="true" />
+                  </SelectItemIndicator>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Field className="flex flex-row items-center gap-2">
+            <Switch
+              checked={sortByLag}
+              onCheckedChange={setSortByLag}
+              className={sdkSwitchClass}
+            >
+              <SwitchThumb className={sdkSwitchThumbClass} />
+            </Switch>
+            <FieldLabel className="cursor-pointer text-xs font-medium text-foreground select-none">
+              Sort by lag
+            </FieldLabel>
+          </Field>
+
+          <Field className="flex flex-row items-center gap-2">
+            <Switch
+              checked={laggingOnly}
+              onCheckedChange={setLaggingOnly}
+              className={sdkSwitchClass}
+            >
+              <SwitchThumb className={sdkSwitchThumbClass} />
+            </Switch>
+            <FieldLabel className="cursor-pointer text-xs font-medium text-foreground select-none">
+              Lagging partitions only
+            </FieldLabel>
+          </Field>
         </div>
+
+        {visibleTopicNames.length > 0 && (
+          <Button
+            onClick={handleToggleAll}
+            className={sdkButtonClass('outline', 'xs')}
+          >
+            {allExpanded ? 'Collapse all topics' : 'Expand all topics'}
+          </Button>
+        )}
       </div>
 
-      <div className="rounded-md border overflow-hidden">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="bg-muted/50 text-xs text-muted-foreground uppercase tracking-wide">
-              <th className="w-6 px-4 py-2" />
-              <th className="px-4 py-2 text-left font-medium">Topic</th>
-              <th className="px-4 py-2 text-left font-medium">Partitions</th>
-              <th className="px-4 py-2 text-left font-medium">Committed</th>
-              <th className="px-4 py-2 text-left font-medium">Log End</th>
-              <th className="px-4 py-2 text-left font-medium">Total Lag</th>
-              <th className="px-4 py-2 text-left font-medium">Member</th>
-            </tr>
-          </thead>
-          <tbody>
-            {topicGroups.map((g) => (
-              <TopicRow
-                key={g.topic}
-                group={g}
-                expanded={expanded.has(g.topic)}
-                onToggle={() => toggleTopic(g.topic)}
-                memberMap={memberMap}
-              />
-            ))}
-            {topicGroups.length === 0 && (
-              <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground text-sm">
-                  No offset data
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      {topicGroups.length === 0 ? (
+        <EmptyState
+          icon={<Layers size={32} />}
+          title="No offset data"
+          description={
+            laggingOnly
+              ? 'No partitions currently have lag.'
+              : 'This consumer group has no committed offsets.'
+          }
+        />
+      ) : (
+        <Accordion
+          multiple
+          aria-label="Topic offsets"
+          value={openTopics}
+          onValueChange={setOpenTopics}
+          className="flex flex-col gap-2.5"
+        >
+          {topicGroups.map((g) => (
+            <AccordionItem
+              key={g.topic}
+              value={g.topic}
+              className="overflow-hidden rounded-xl border border-border bg-card"
+            >
+              <AccordionHeader className="m-0">
+                <AccordionTrigger
+                  className={cn(
+                    'grid w-full grid-cols-1 items-center gap-2 bg-muted/30 px-4 py-3 text-left transition-colors hover:bg-muted/55 cursor-pointer sm:grid-cols-[minmax(0,1.6fr)_100px_140px]',
+                    focusRing,
+                  )}
+                >
+                  {(state) => (
+                    <>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <ChevronDown
+                          className={cn(
+                            'size-4 shrink-0 text-muted-foreground transition-transform duration-150',
+                            !state.open && '-rotate-90',
+                          )}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate font-mono text-xs font-semibold text-foreground">
+                          {g.topic}
+                        </span>
+                      </div>
+
+                      <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                        {g.partitions.length} part
+                        {g.partitions.length === 1 ? '' : 's'}
+                      </span>
+
+                      <div className="flex items-center justify-end gap-1.5 text-xs">
+                        <span className="text-muted-foreground">Lag</span>
+                        <LagValue lag={g.totalLag} />
+                      </div>
+                    </>
+                  )}
+                </AccordionTrigger>
+              </AccordionHeader>
+
+              <AccordionPanel>
+                <div className="border-t border-border">
+                  <div className="flex items-center justify-between border-b border-border bg-muted/20 px-4 py-1.5 text-xs">
+                    <span className="text-muted-foreground">
+                      Max log end:{' '}
+                      <span className="font-mono text-foreground">
+                        {formatNumber(g.maxLogEnd)}
+                      </span>
+                    </span>
+                    <Link
+                      to="/clusters/$clusterId/topics/$topicName"
+                      params={{ clusterId, topicName: g.topic }}
+                      className={cn(
+                        'inline-flex items-center gap-1 rounded text-xs font-medium text-muted-foreground no-underline hover:text-foreground',
+                        focusRing,
+                      )}
+                    >
+                      Open topic
+                      <ArrowUpRight className="size-3" aria-hidden="true" />
+                    </Link>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b border-border bg-muted/15 text-left text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                          <th className="px-4 py-2">Partition</th>
+                          <th className="px-4 py-2 text-right">Committed</th>
+                          <th className="px-4 py-2 text-right">Log End</th>
+                          <th className="px-4 py-2 text-right">Lag</th>
+                          <th className="px-4 py-2">Assigned Member</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border font-mono tabular-nums">
+                        {g.partitions.map((o) => {
+                          const memberLabel = o.member_id
+                            ? (memberMap.get(o.member_id) ?? o.member_id)
+                            : null
+                          return (
+                            <tr
+                              key={`${o.topic}-${o.partition}`}
+                              className="hover:bg-muted/25"
+                            >
+                              <td className="px-4 py-2 font-medium text-foreground">
+                                #{o.partition}
+                              </td>
+                              <td className="px-4 py-2 text-right text-muted-foreground">
+                                {formatNumber(o.committed_offset)}
+                              </td>
+                              <td className="px-4 py-2 text-right text-muted-foreground">
+                                {formatNumber(o.log_end_offset)}
+                              </td>
+                              <td className="px-4 py-2 text-right">
+                                <LagValue lag={o.lag} />
+                              </td>
+                              <td className="max-w-56 truncate px-4 py-2 text-muted-foreground">
+                                {memberLabel ?? (
+                                  <span className="opacity-40">—</span>
+                                )}
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </AccordionPanel>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      )}
     </div>
+  )
+}
+
+export function GroupOffsetsPage() {
+  const { clusterId, groupId } = useParams({ strict: false }) as {
+    clusterId: string
+    groupId: string
+  }
+  const { data: group, isLoading, error } = useConsumerGroup(clusterId, groupId)
+
+  return (
+    <GroupOffsetsView
+      clusterId={clusterId}
+      group={group}
+      isLoading={isLoading}
+      error={error as Error | null}
+    />
   )
 }

@@ -1,10 +1,34 @@
 import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
+import { Button } from '@ui-sdk/react/button'
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@ui-sdk/react/dialog'
+import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field'
+import { Input } from '@ui-sdk/react/input'
+import {
+  NumberInput,
+  NumberInputControl,
+  NumberInputDecrement,
+  NumberInputGroup,
+  NumberInputIncrement,
+} from '@ui-sdk/react/number-input'
+import { toast } from '@ui-sdk/react/toast'
+import { LoaderCircle, Minus, Plus, X } from 'lucide-react'
 import { useCreateTopic } from '../../hooks/useTopics'
 import { useBrokers } from '../../hooks/useBrokers'
-import { Input } from '#/components/ui/input'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '#/components/ui/dialog'
-import { Button } from '#/components/ui/button'
+import {
+  sdkButtonClass,
+  sdkDialogBackdropClass,
+  sdkDialogContentClass,
+  sdkStandaloneInputClass,
+} from '#/components/sdk/styles'
+import { cn } from '#/lib/utils'
 
 interface CreateTopicModalProps {
   clusterId: string
@@ -12,20 +36,24 @@ interface CreateTopicModalProps {
   onClose: () => void
 }
 
-export function CreateTopicModal({ clusterId, open, onClose }: CreateTopicModalProps) {
+export function CreateTopicModal({
+  clusterId,
+  open,
+  onClose,
+}: CreateTopicModalProps) {
   const navigate = useNavigate()
   const createTopic = useCreateTopic(clusterId)
   const { data: brokers = [] } = useBrokers(clusterId)
   const [name, setName] = useState('')
-  const [partitions, setPartitions] = useState('3')
-  const [replicationFactor, setReplicationFactor] = useState('1')
+  const [partitions, setPartitions] = useState<number | null>(3)
+  const [replicationFactor, setReplicationFactor] = useState<number | null>(1)
   const [error, setError] = useState<string | null>(null)
   const brokerCount = brokers.length
 
   function resetForm() {
     setName('')
-    setPartitions('3')
-    setReplicationFactor('1')
+    setPartitions(3)
+    setReplicationFactor(1)
     setError(null)
     createTopic.reset()
   }
@@ -37,8 +65,8 @@ export function CreateTopicModal({ clusterId, open, onClose }: CreateTopicModalP
 
   async function handleSubmit() {
     const trimmedName = name.trim()
-    const partitionsValue = Number(partitions)
-    const replicationValue = Number(replicationFactor)
+    const partitionsValue = partitions ?? 0
+    const replicationValue = replicationFactor ?? 0
 
     if (!trimmedName) {
       setError('Topic name is required')
@@ -64,6 +92,9 @@ export function CreateTopicModal({ clusterId, open, onClose }: CreateTopicModalP
         partitions: partitionsValue,
         replication_factor: replicationValue,
       })
+      toast.success('Topic created', {
+        description: `${trimmedName} (${partitionsValue}p, RF ${replicationValue})`,
+      })
       handleClose()
       navigate({
         to: '/clusters/$clusterId/topics/$topicName',
@@ -75,72 +106,136 @@ export function CreateTopicModal({ clusterId, open, onClose }: CreateTopicModalP
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose() }}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>Create Topic</DialogTitle>
-          <DialogDescription>
-            Create a new Kafka topic with explicit partition and replication settings.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="flex flex-col gap-3">
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) handleClose()
+      }}
+    >
+      <DialogBackdrop className={sdkDialogBackdropClass} />
+      <DialogContent className={cn(sdkDialogContentClass, 'max-w-md')}>
+        <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <label className="text-xs text-muted-foreground mb-1.5 block">Name</label>
+            <DialogTitle className="text-base font-semibold text-foreground">
+              Create Topic
+            </DialogTitle>
+            <DialogDescription className="mt-1 text-xs text-muted-foreground">
+              Create a new Kafka topic with explicit partition and replication
+              settings.
+            </DialogDescription>
+          </div>
+          <DialogClose
+            aria-label="Close create topic dialog"
+            className={sdkButtonClass('ghost', 'xs', 'size-7 p-0')}
+          >
+            <X className="size-4" aria-hidden="true" />
+          </DialogClose>
+        </div>
+
+        <div className="flex flex-col gap-4">
+          <Field className="flex flex-col gap-1.5">
+            <FieldLabel className="text-xs font-medium text-foreground">
+              Topic name
+            </FieldLabel>
             <Input
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onValueChange={setName}
               placeholder="e.g. orders-events"
+              className={cn(sdkStandaloneInputClass, 'font-mono')}
               autoFocus
             />
-          </div>
+          </Field>
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs text-muted-foreground mb-1.5 block">Partitions</label>
-              <Input
-                type="number"
+            <Field className="flex flex-col gap-1.5">
+              <FieldLabel className="text-xs font-medium text-foreground">
+                Partitions
+              </FieldLabel>
+              <NumberInput
                 min={1}
                 step={1}
                 value={partitions}
-                onChange={(e) => setPartitions(e.target.value)}
-              />
-            </div>
-            <div>
-              <label className="text-xs text-muted-foreground mb-1.5 block">Replication Factor</label>
-              <Input
-                type="number"
+                onValueChange={setPartitions}
+              >
+                <NumberInputGroup className="flex h-9 items-center overflow-hidden rounded-md border border-border bg-background focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20">
+                  <NumberInputDecrement
+                    aria-label="Decrease partitions"
+                    className="inline-flex h-full w-8 items-center justify-center border-r border-border text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                  >
+                    <Minus className="size-3.5" aria-hidden="true" />
+                  </NumberInputDecrement>
+                  <NumberInputControl className="h-full min-w-0 flex-1 bg-transparent px-2 text-center font-mono text-sm text-foreground outline-none" />
+                  <NumberInputIncrement
+                    aria-label="Increase partitions"
+                    className="inline-flex h-full w-8 items-center justify-center border-l border-border text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                  >
+                    <Plus className="size-3.5" aria-hidden="true" />
+                  </NumberInputIncrement>
+                </NumberInputGroup>
+              </NumberInput>
+            </Field>
+
+            <Field className="flex flex-col gap-1.5">
+              <FieldLabel className="text-xs font-medium text-foreground">
+                Replication factor
+              </FieldLabel>
+              <NumberInput
                 min={1}
                 max={brokerCount > 0 ? brokerCount : undefined}
                 step={1}
                 value={replicationFactor}
-                onChange={(e) => {
-                  const next = e.target.value
-                  if (brokerCount > 0 && Number(next) > brokerCount) {
-                    setReplicationFactor(String(brokerCount))
-                    return
-                  }
-                  setReplicationFactor(next)
-                }}
-              />
+                onValueChange={setReplicationFactor}
+              >
+                <NumberInputGroup className="flex h-9 items-center overflow-hidden rounded-md border border-border bg-background focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20">
+                  <NumberInputDecrement
+                    aria-label="Decrease replication factor"
+                    className="inline-flex h-full w-8 items-center justify-center border-r border-border text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                  >
+                    <Minus className="size-3.5" aria-hidden="true" />
+                  </NumberInputDecrement>
+                  <NumberInputControl className="h-full min-w-0 flex-1 bg-transparent px-2 text-center font-mono text-sm text-foreground outline-none" />
+                  <NumberInputIncrement
+                    aria-label="Increase replication factor"
+                    className="inline-flex h-full w-8 items-center justify-center border-l border-border text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                  >
+                    <Plus className="size-3.5" aria-hidden="true" />
+                  </NumberInputIncrement>
+                </NumberInputGroup>
+              </NumberInput>
               {brokerCount > 0 && (
-                <p className="text-xs text-muted-foreground mt-1">Available brokers: {brokerCount}</p>
+                <FieldDescription className="text-[11px] text-muted-foreground">
+                  Available brokers: {brokerCount}
+                </FieldDescription>
               )}
-            </div>
+            </Field>
           </div>
 
           {(error || createTopic.error) && (
-            <p className="text-sm text-destructive">{error ?? (createTopic.error as Error).message}</p>
+            <p role="alert" className="text-xs text-destructive">
+              {error ?? (createTopic.error as Error).message}
+            </p>
           )}
 
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={handleClose}>Cancel</Button>
-            <Button onClick={handleSubmit} disabled={createTopic.isPending}>
-              {createTopic.isPending ? 'Creating…' : 'Create Topic'}
+          <div className="flex justify-end gap-2 border-t border-border pt-3">
+            <DialogClose className={sdkButtonClass('ghost', 'sm')}>
+              Cancel creation
+            </DialogClose>
+            <Button
+              onClick={handleSubmit}
+              disabled={createTopic.isPending}
+              data-agent-confirm={`Creates Kafka topic ${name.trim() || '(unnamed)'} on this cluster`}
+              className={sdkButtonClass('primary', 'sm')}
+            >
+              <LoaderCircle
+                data-show="pending"
+                className="size-3.5 animate-spin"
+                aria-hidden="true"
+              />
+              Create new topic
             </Button>
           </div>
         </div>
-     </DialogContent>
+      </DialogContent>
     </Dialog>
   )
 }

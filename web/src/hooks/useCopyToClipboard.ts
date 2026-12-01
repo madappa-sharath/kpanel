@@ -10,16 +10,21 @@ export function useCopyToClipboard(timeout = 1500) {
     if (timerRef.current) clearTimeout(timerRef.current)
   }, [])
 
-  const copy = useCallback(async (text: string, key: string = DEFAULT_KEY) => {
-    try {
-      await navigator.clipboard.writeText(text)
-      if (timerRef.current) clearTimeout(timerRef.current)
-      setCopiedKey(key)
-      timerRef.current = setTimeout(() => setCopiedKey(null), timeout)
-    } catch {
-      // clipboard API may be unavailable in insecure contexts; fail silently
-    }
-  }, [timeout])
+  const copy = useCallback(
+    async (text: string, key: string = DEFAULT_KEY): Promise<boolean> => {
+      try {
+        if (!navigator.clipboard?.writeText) return false
+        await navigator.clipboard.writeText(text)
+        if (timerRef.current) clearTimeout(timerRef.current)
+        setCopiedKey(key)
+        timerRef.current = setTimeout(() => setCopiedKey(null), timeout)
+        return true
+      } catch {
+        return false
+      }
+    },
+    [timeout],
+  )
 
   const isCopied = useCallback(
     (key: string = DEFAULT_KEY) => copiedKey === key,

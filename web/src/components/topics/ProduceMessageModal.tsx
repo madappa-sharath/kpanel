@@ -1,12 +1,61 @@
-import { useState } from 'react'
-import { AlignLeft, CheckCircle2, Code2, Plus, Send, Trash2, Wand2 } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Button } from '@ui-sdk/react/button'
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@ui-sdk/react/dialog'
+import { Field, FieldLabel } from '@ui-sdk/react/field'
+import { Input } from '@ui-sdk/react/input'
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectTrigger,
+  SelectValue,
+} from '@ui-sdk/react/select'
+import { Textarea } from '@ui-sdk/react/textarea'
+import { toast } from '@ui-sdk/react/toast'
+import {
+  AlignLeft,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Code2,
+  LoaderCircle,
+  Plus,
+  Send,
+  Trash2,
+  Wand2,
+  X,
+} from 'lucide-react'
 import { useProduceMessage } from '../../hooks/useTopics'
+import {
+  sdkButtonClass,
+  sdkDialogBackdropClass,
+  sdkDialogContentClass,
+  sdkSegmentedClass,
+  sdkSegmentedIndicatorClass,
+  sdkSegmentedItemClass,
+  sdkSelectContentClass,
+  sdkSelectItemClass,
+  sdkSelectTriggerClass,
+  sdkStandaloneInputClass,
+} from '#/components/sdk/styles'
 import { cn } from '#/lib/utils'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '#/components/ui/dialog'
-import { Button } from '#/components/ui/button'
-import { Input } from '#/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '#/components/ui/select'
-import type { ProduceMessageHeader, ProduceMessageResponse } from '../../types/topic'
+import type {
+  ProduceMessageHeader,
+  ProduceMessageResponse,
+} from '../../types/topic'
 
 type ValueFormat = 'text' | 'json'
 
@@ -40,7 +89,14 @@ export function ProduceMessageModal({
   const [nextHeaderId, setNextHeaderId] = useState(1)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<ProduceMessageResponse | null>(null)
-  const sortedPartitions = [...partitions].sort((a, b) => a - b)
+
+  const partitionItems = useMemo(() => {
+    const sorted = [...partitions].sort((a, b) => a - b)
+    return [
+      { value: 'auto', label: 'Auto' },
+      ...sorted.map((p) => ({ value: String(p), label: `Partition ${p}` })),
+    ]
+  }, [partitions])
 
   function reset() {
     setKey('')
@@ -60,7 +116,9 @@ export function ProduceMessageModal({
   }
 
   function updateHeader(id: number, field: 'key' | 'value', next: string) {
-    setHeaders((rows) => rows.map((row) => row.id === id ? { ...row, [field]: next } : row))
+    setHeaders((rows) =>
+      rows.map((row) => (row.id === id ? { ...row, [field]: next } : row)),
+    )
   }
 
   function addHeader() {
@@ -101,8 +159,7 @@ export function ProduceMessageModal({
       .map((header) => ({ key: header.key.trim(), value: header.value }))
       .filter((header) => header.key !== '' || header.value !== '')
 
-    const missingKey = rows.some((header) => header.key === '')
-    if (missingKey) {
+    if (rows.some((header) => header.key === '')) {
       setError('Header key is required')
       return null
     }
@@ -133,164 +190,260 @@ export function ProduceMessageModal({
         ...(partition === 'auto' ? {} : { partition: Number(partition) }),
       })
       setResult(produced)
+      toast.success('Message produced', {
+        description: `${topicName} partition ${produced.partition} @ offset ${produced.offset}`,
+      })
     } catch (err) {
       setError((err as Error).message)
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose() }}>
-      <DialogContent className="max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>Produce Message</DialogTitle>
-          <DialogDescription>
-            Send a single Kafka record to <span className="font-mono text-foreground">{topicName}</span>.
-          </DialogDescription>
-        </DialogHeader>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) handleClose()
+      }}
+    >
+      <DialogBackdrop className={sdkDialogBackdropClass} />
+      <DialogContent
+        className={cn(sdkDialogContentClass, 'w-[min(46rem,calc(100vw-2rem))]')}
+      >
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <DialogTitle className="text-base font-semibold text-foreground">
+              Produce Message
+            </DialogTitle>
+            <DialogDescription className="mt-1 text-xs text-muted-foreground">
+              Send a single Kafka record to{' '}
+              <span className="font-mono text-foreground">{topicName}</span>.
+            </DialogDescription>
+          </div>
+          <DialogClose
+            aria-label="Close produce message dialog"
+            className={sdkButtonClass('ghost', 'xs', 'size-7 p-0')}
+          >
+            <X className="size-4" aria-hidden="true" />
+          </DialogClose>
+        </div>
 
-        <div className="flex max-h-[72vh] flex-col gap-4 overflow-y-auto pr-1">
-          <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
-            <div>
-              <label className="text-xs text-muted-foreground mb-1.5 block">Key</label>
+        <div className="flex flex-col gap-4">
+          <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
+            <Field className="flex flex-col gap-1.5">
+              <FieldLabel className="text-xs font-medium text-foreground">
+                Message key
+              </FieldLabel>
               <Input
                 value={key}
-                onChange={(e) => setKey(e.target.value)}
+                onValueChange={setKey}
                 placeholder="Optional message key"
+                className={cn(sdkStandaloneInputClass, 'font-mono')}
                 autoFocus
               />
-            </div>
+            </Field>
 
-            <div>
-              <label className="text-xs text-muted-foreground mb-1.5 block">Partition</label>
-              <Select value={partition} onValueChange={setPartition} disabled={sortedPartitions.length === 0}>
-                <SelectTrigger>
+            <Field className="flex flex-col gap-1.5">
+              <FieldLabel className="text-xs font-medium text-foreground">
+                Target partition
+              </FieldLabel>
+              <Select
+                items={partitionItems}
+                value={partition}
+                onValueChange={(next) => setPartition(next ?? 'auto')}
+                disabled={partitions.length === 0}
+              >
+                <SelectTrigger className={cn(sdkSelectTriggerClass, 'h-9 w-full')}>
                   <SelectValue />
+                  <ChevronDown
+                    className="size-3.5 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
                 </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="auto">Auto</SelectItem>
-                  {sortedPartitions.map((p) => (
-                    <SelectItem key={p} value={String(p)}>Partition {p}</SelectItem>
+                <SelectContent sideOffset={4} className={sdkSelectContentClass}>
+                  {partitionItems.map((item) => (
+                    <SelectItem
+                      key={item.value}
+                      value={item.value}
+                      className={sdkSelectItemClass}
+                    >
+                      {item.label}
+                      <SelectItemIndicator>
+                        <Check className="size-3.5" aria-hidden="true" />
+                      </SelectItemIndicator>
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
           </div>
 
-          <div>
-            <div className="mb-1.5 flex items-center justify-between gap-3">
-              <label className="text-xs text-muted-foreground">Value</label>
+          <Field className="flex flex-col gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <FieldLabel className="text-xs font-medium text-foreground">
+                Message payload
+              </FieldLabel>
               <div className="flex items-center gap-1.5">
-                <div className="flex overflow-hidden rounded-md border border-border text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setFormat('text')}
-                    className={cn(
-                      'inline-flex h-8 items-center gap-1.5 px-3 transition-colors',
-                      format === 'text' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
-                    )}
+                <SegmentedControl
+                  aria-label="Payload format"
+                  value={format}
+                  onValueChange={(next) => {
+                    if (next) setFormat(next as ValueFormat)
+                  }}
+                  className={sdkSegmentedClass}
+                >
+                  <SegmentedControlIndicator
+                    className={sdkSegmentedIndicatorClass}
+                  />
+                  <SegmentedControlItem
+                    value="text"
+                    className={sdkSegmentedItemClass}
                   >
-                    <AlignLeft className="h-3.5 w-3.5" />
+                    <AlignLeft className="size-3" aria-hidden="true" />
                     Text
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFormat('json')}
-                    className={cn(
-                      'inline-flex h-8 items-center gap-1.5 border-l border-border px-3 transition-colors',
-                      format === 'json' ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
-                    )}
+                  </SegmentedControlItem>
+                  <SegmentedControlItem
+                    value="json"
+                    className={sdkSegmentedItemClass}
                   >
-                    <Code2 className="h-3.5 w-3.5" />
+                    <Code2 className="size-3" aria-hidden="true" />
                     JSON
-                  </button>
-                </div>
+                  </SegmentedControlItem>
+                </SegmentedControl>
 
                 {format === 'json' && (
                   <>
-                    <Button type="button" variant="outline" size="sm" className="h-8" onClick={formatJSON}>
-                      <Wand2 className="h-3.5 w-3.5" />
-                      Format
+                    <Button
+                      onClick={formatJSON}
+                      className={sdkButtonClass('outline', 'xs')}
+                    >
+                      <Wand2 className="size-3" aria-hidden="true" />
+                      Format JSON
                     </Button>
-                    <Button type="button" variant="outline" size="sm" className="h-8" onClick={minifyJSON}>
-                      Minify
+                    <Button
+                      onClick={minifyJSON}
+                      className={sdkButtonClass('outline', 'xs')}
+                    >
+                      Minify JSON
                     </Button>
                   </>
                 )}
               </div>
             </div>
-            <textarea
+            <Textarea
               value={value}
-              onChange={(e) => setValue(e.target.value)}
-              placeholder={format === 'json' ? '{\n  "event": "created"\n}' : 'Message payload'}
-              className="min-h-52 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              onValueChange={setValue}
+              placeholder={
+                format === 'json'
+                  ? '{\n  "event": "created"\n}'
+                  : 'Message payload'
+              }
+              className="min-h-48 w-full rounded-md border border-border bg-background px-3 py-2 font-mono text-xs text-foreground shadow-2xs placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 focus-visible:outline-none"
             />
-          </div>
+          </Field>
 
           <div>
             <div className="mb-2 flex items-center justify-between gap-3">
-              <label className="text-xs text-muted-foreground">Headers</label>
-              <Button type="button" variant="outline" size="sm" className="h-8" onClick={addHeader}>
-                <Plus className="h-3.5 w-3.5" />
-                Header
+              <span className="text-xs font-medium text-foreground">
+                Headers
+              </span>
+              <Button
+                onClick={addHeader}
+                className={sdkButtonClass('outline', 'xs')}
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+                Add header
               </Button>
             </div>
 
             {headers.length > 0 ? (
               <div className="flex flex-col gap-2">
-                {headers.map((header) => (
-                  <div key={header.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.25rem] gap-2">
+                {headers.map((header, idx) => (
+                  <div
+                    key={header.id}
+                    className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2rem] gap-2"
+                  >
                     <Input
+                      aria-label={`Header ${idx + 1} key`}
                       value={header.key}
-                      onChange={(e) => updateHeader(header.id, 'key', e.target.value)}
+                      onValueChange={(next) =>
+                        updateHeader(header.id, 'key', next)
+                      }
                       placeholder="Header key"
+                      className={cn(sdkStandaloneInputClass, 'h-8 font-mono text-xs')}
                     />
                     <Input
+                      aria-label={`Header ${idx + 1} value`}
                       value={header.value}
-                      onChange={(e) => updateHeader(header.id, 'value', e.target.value)}
+                      onValueChange={(next) =>
+                        updateHeader(header.id, 'value', next)
+                      }
                       placeholder="Header value"
+                      className={cn(sdkStandaloneInputClass, 'h-8 font-mono text-xs')}
                     />
                     <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-10 w-9 text-muted-foreground hover:text-destructive"
+                      aria-label={`Remove header ${idx + 1}`}
                       onClick={() => removeHeader(header.id)}
-                      title="Remove header"
+                      className={sdkButtonClass(
+                        'ghost',
+                        'xs',
+                        'size-8 p-0 hover:text-destructive',
+                      )}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="size-3.5" aria-hidden="true" />
                     </Button>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="rounded-md border border-dashed border-border px-3 py-2 text-sm text-muted-foreground">
-                No headers
+              <div className="rounded-lg border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+                No headers attached
               </div>
             )}
           </div>
 
           {(error || produceMessage.error) && (
-            <p className="text-sm text-destructive">{error ?? (produceMessage.error as Error).message}</p>
+            <p role="alert" className="text-xs text-destructive">
+              {error ?? (produceMessage.error as Error).message}
+            </p>
           )}
 
           {result && (
-            <div className="flex items-start gap-2 rounded-md border border-green-600/30 bg-green-50 px-3 py-2 text-sm text-green-800 dark:bg-green-950/30 dark:text-green-300">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="flex items-start gap-2 rounded-lg border border-emerald-600/35 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+              <CheckCircle2
+                className="mt-0.5 size-4 shrink-0"
+                aria-hidden="true"
+              />
               <div>
-                Produced to partition <span className="font-mono">{result.partition}</span> at offset{' '}
-                <span className="font-mono">{result.offset}</span>
-                <div className="mt-0.5 text-xs text-green-700/80 dark:text-green-300/80">
+                Produced to partition{' '}
+                <span className="font-mono font-semibold">
+                  {result.partition}
+                </span>{' '}
+                at offset{' '}
+                <span className="font-mono font-semibold">{result.offset}</span>
+                <div className="mt-0.5 opacity-80">
                   {new Date(result.timestamp).toLocaleString()}
                 </div>
               </div>
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={handleClose}>Close</Button>
-            <Button onClick={handleSubmit} disabled={produceMessage.isPending}>
-              <Send className="h-4 w-4" />
-              {produceMessage.isPending ? 'Producing...' : 'Produce'}
+          <div className="flex justify-end gap-2 border-t border-border pt-3">
+            <DialogClose className={sdkButtonClass('ghost', 'sm')}>
+              Close composer
+            </DialogClose>
+            <Button
+              onClick={handleSubmit}
+              disabled={produceMessage.isPending}
+              data-agent-confirm={`Produces a message to Kafka topic ${topicName}`}
+              className={sdkButtonClass('primary', 'sm')}
+            >
+              <Send data-show="idle" className="size-3.5" aria-hidden="true" />
+              <LoaderCircle
+                data-show="pending"
+                className="size-3.5 animate-spin"
+                aria-hidden="true"
+              />
+              Send message
             </Button>
           </div>
         </div>

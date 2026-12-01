@@ -1,19 +1,63 @@
-// Screen-8: Reset Offsets modal
-
-import { useState } from 'react'
-import { useConsumerGroup, useResetOffsets } from '../../hooks/useConsumerGroups'
-import { formatNumber } from '../../lib/utils'
-import type { GroupOffset, ResetOffsetsDiff, ResetOffsetsResult } from '../../types/consumer'
+import { useMemo, useState } from 'react'
+import { Button } from '@ui-sdk/react/button'
+import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
 import {
   Dialog,
+  DialogBackdrop,
+  DialogClose,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
   DialogDescription,
-} from '#/components/ui/dialog'
-import { Button } from '#/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '#/components/ui/select'
-import { Input } from '#/components/ui/input'
+  DialogTitle,
+} from '@ui-sdk/react/dialog'
+import {
+  Field,
+  FieldDescription,
+  FieldLabel,
+} from '@ui-sdk/react/field'
+import { Input } from '@ui-sdk/react/input'
+import {
+  NumberInput,
+  NumberInputControl,
+  NumberInputDecrement,
+  NumberInputGroup,
+  NumberInputIncrement,
+} from '@ui-sdk/react/number-input'
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectTrigger,
+  SelectValue,
+} from '@ui-sdk/react/select'
+import { toast } from '@ui-sdk/react/toast'
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  LoaderCircle,
+  Minus,
+  Plus,
+  X,
+} from 'lucide-react'
+import {
+  useConsumerGroup,
+  useResetOffsets,
+} from '../../hooks/useConsumerGroups'
+import { formatNumber } from '../../lib/utils'
+import type {
+  GroupDetail,
+  GroupOffset,
+  ResetOffsetsDiff,
+  ResetOffsetsRequest,
+  ResetOffsetsResult,
+} from '../../types/consumer'
 import {
   Table,
   TableBody,
@@ -22,6 +66,19 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
+import {
+  sdkButtonClass,
+  sdkCheckboxClass,
+  sdkDialogBackdropClass,
+  sdkDialogContentClass,
+  sdkSegmentedClass,
+  sdkSegmentedIndicatorClass,
+  sdkSegmentedItemClass,
+  sdkSelectContentClass,
+  sdkSelectItemClass,
+  sdkSelectTriggerClass,
+  sdkStandaloneInputClass,
+} from '#/components/sdk/styles'
 import { cn } from '#/lib/utils'
 
 interface ResetOffsetsModalProps {
@@ -34,174 +91,370 @@ interface ResetOffsetsModalProps {
 type Strategy = 'earliest' | 'latest' | 'timestamp' | 'offset'
 type Step = 'configure' | 'preview' | 'done'
 
-export function ResetOffsetsModal({ open, clusterId, groupId, onClose }: ResetOffsetsModalProps) {
-  const { data: group } = useConsumerGroup(clusterId, groupId)
-  const resetMutation = useResetOffsets(clusterId, groupId)
+const STRATEGIES: { value: Strategy; label: string }[] = [
+  { value: 'earliest', label: 'Earliest' },
+  { value: 'latest', label: 'Latest' },
+  { value: 'timestamp', label: 'Timestamp' },
+  { value: 'offset', label: 'Exact offset' },
+]
 
+export interface ResetOffsetsDialogViewProps {
+  open: boolean
+  groupId: string
+  group?: GroupDetail
+  isPending?: boolean
+  error?: Error | null
+  onSubmitReset: (body: ResetOffsetsRequest) => Promise<ResetOffsetsResult>
+  onResetMutation?: () => void
+  onClose: () => void
+}
+
+export function ResetOffsetsDialogView({
+  open,
+  groupId,
+  group,
+  isPending = false,
+  error = null,
+  onSubmitReset,
+  onResetMutation,
+  onClose,
+}: ResetOffsetsDialogViewProps) {
   const [step, setStep] = useState<Step>('configure')
-  const [topic, setTopic] = useState('')
+  const [topic, setTopic] = useState<string | null>(null)
   const [strategy, setStrategy] = useState<Strategy>('latest')
   const [timestampMs, setTimestampMs] = useState('')
   const [datetimeLocal, setDatetimeLocal] = useState('')
-  const [exactOffset, setExactOffset] = useState('')
+  const [exactOffset, setExactOffset] = useState<number | null>(null)
   const [force, setForce] = useState(false)
   const [preview, setPreview] = useState<ResetOffsetsResult | null>(null)
+  const [localError, setLocalError] = useState<string | null>(null)
 
-  const topics = Array.from(new Set((group?.offsets ?? []).map((o) => o.topic))).sort()
+  const topics = useMemo(
+    () =>
+      Array.from(new Set((group?.offsets ?? []).map((o) => o.topic))).sort(),
+    [group],
+  )
   const activeMembers = group?.members.length ?? 0
 
-  const scope = 'topic' as const
+  const missingStrategyInput =
+    (strategy === 'timestamp' &&
+      (!timestampMs.trim() || Number.isNaN(Number(timestampMs)))) ||
+    (strategy === 'offset' && (exactOffset === null || exactOffset < 0))
 
-  function reset() {
+  function backToConfigure() {
     setStep('configure')
     setPreview(null)
-    resetMutation.reset()
+    setLocalError(null)
+    onResetMutation?.()
+  }
+
+  function resetAll() {
+    setStep('configure')
+    setTopic(null)
+    setStrategy('latest')
+    setTimestampMs('')
+    setDatetimeLocal('')
+    setExactOffset(null)
+    setForce(false)
+    setPreview(null)
+    setLocalError(null)
+    onResetMutation?.()
   }
 
   function handleClose() {
-    reset()
+    resetAll()
     onClose()
   }
 
-  async function handlePreview() {
-    const body = buildBody(true)
-    const result = await resetMutation.mutateAsync(body)
-    setPreview(result)
-    setStep('preview')
-  }
-
-  async function handleApply() {
-    const body = buildBody(false)
-    await resetMutation.mutateAsync(body)
-    setStep('done')
-  }
-
-  function buildBody(dryRun: boolean) {
+  function buildBody(dryRun: boolean): ResetOffsetsRequest {
     return {
-      scope,
+      scope: 'topic',
       strategy,
       dry_run: dryRun,
       force,
-      ...(scope === 'topic' ? { topic } : {}),
-      ...(strategy === 'timestamp' && timestampMs ? { timestamp_ms: Number(timestampMs) } : {}),
-      ...(strategy === 'offset' && exactOffset ? { offset: Number(exactOffset) } : {}),
+      ...(topic ? { topic } : {}),
+      ...(strategy === 'timestamp' && timestampMs
+        ? { timestamp_ms: Number(timestampMs) }
+        : {}),
+      ...(strategy === 'offset' && exactOffset !== null
+        ? { offset: exactOffset }
+        : {}),
+    }
+  }
+
+  async function handlePreview() {
+    setLocalError(null)
+    try {
+      const result = await onSubmitReset(buildBody(true))
+      setPreview(result)
+      setStep('preview')
+    } catch (err) {
+      setLocalError((err as Error).message)
+    }
+  }
+
+  async function handleApply() {
+    setLocalError(null)
+    try {
+      await onSubmitReset(buildBody(false))
+      setStep('done')
+      toast.success('Offsets reset', {
+        description: `${groupId} updated on ${topic}`,
+      })
+    } catch (err) {
+      setLocalError((err as Error).message)
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose() }}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Reset Offsets — {groupId}</DialogTitle>
-          <DialogDescription>
-            Moves committed offsets — consumers will re-read messages from the new position.
-          </DialogDescription>
-        </DialogHeader>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) handleClose()
+      }}
+    >
+      <DialogBackdrop className={sdkDialogBackdropClass} />
+      <DialogContent className={sdkDialogContentClass}>
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <DialogTitle className="text-base font-semibold text-foreground">
+              Reset Offsets — <span className="font-mono">{groupId}</span>
+            </DialogTitle>
+            <DialogDescription className="mt-1 text-xs text-muted-foreground">
+              Moves committed offsets so consumers resume from the new position.
+            </DialogDescription>
+          </div>
+          <DialogClose
+            aria-label="Close reset offsets dialog"
+            className={sdkButtonClass('ghost', 'xs', 'size-7 p-0')}
+          >
+            <X className="size-4" aria-hidden="true" />
+          </DialogClose>
+        </div>
 
-        {/* Active member warning */}
         {activeMembers > 0 && step === 'configure' && (
-          <div className="px-3 py-2 rounded-md bg-destructive/10 border border-destructive/30 text-sm text-destructive">
-            <p className="font-medium">⚠ {activeMembers} active member{activeMembers !== 1 ? 's' : ''} — stop the consumer group first.</p>
-            <p className="mt-1 text-destructive/80">Running consumers will re-commit their own offsets within seconds and silently undo this reset. The only reliable way to reset offsets is when the group has no active members.</p>
-            <label className="flex items-center gap-1.5 mt-2 text-foreground cursor-pointer">
-              <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />
-              I understand, the reset may be overwritten
-            </label>
+          <div className="mb-4 rounded-lg border border-destructive/35 bg-destructive/10 p-3 text-xs text-destructive">
+            <div className="flex items-center gap-1.5 font-semibold">
+              <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+              {activeMembers} active member{activeMembers === 1 ? '' : 's'} —
+              stop consumers first
+            </div>
+            <p className="mt-1 leading-relaxed text-destructive/85">
+              Running consumers can re-commit their own offsets within seconds
+              and overwrite this reset.
+            </p>
+            <Field className="mt-2.5 flex flex-row items-center gap-2 text-foreground">
+              <Checkbox
+                checked={force}
+                onCheckedChange={(checked) => setForce(checked === true)}
+                className={sdkCheckboxClass}
+              >
+                <CheckboxIndicator>
+                  <Check className="size-3" aria-hidden="true" />
+                </CheckboxIndicator>
+              </Checkbox>
+              <FieldLabel className="cursor-pointer text-xs font-medium text-foreground select-none">
+                Allow reset with active members
+              </FieldLabel>
+            </Field>
           </div>
         )}
 
         {step === 'configure' && (
-          <div className="flex flex-col gap-3">
-            <div>
-              <label className="text-xs text-muted-foreground mb-1.5 block">Topic</label>
-              <Select value={topic || '_'} onValueChange={(v) => setTopic(v === '_' ? '' : v)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select topic…" />
+          <div className="flex flex-col gap-4">
+            <Field className="flex flex-col gap-1.5">
+              <FieldLabel className="text-xs font-medium text-foreground">
+                Target topic
+              </FieldLabel>
+              <Select
+                items={topics}
+                value={topic}
+                onValueChange={setTopic}
+                placeholder="Select topic…"
+              >
+                <SelectTrigger
+                  className={cn(
+                    sdkSelectTriggerClass,
+                    'h-9 w-full font-mono text-xs',
+                  )}
+                >
+                  <SelectValue />
+                  <ChevronDown
+                    className="size-3.5 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
                 </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="_">Select topic…</SelectItem>
-                  {topics.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                <SelectContent sideOffset={4} className={sdkSelectContentClass}>
+                  {topics.map((t) => (
+                    <SelectItem
+                      key={t}
+                      value={t}
+                      className={cn(sdkSelectItemClass, 'font-mono')}
+                    >
+                      <span className="truncate">{t}</span>
+                      <SelectItemIndicator>
+                        <Check className="size-3.5" aria-hidden="true" />
+                      </SelectItemIndicator>
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
 
-            <div>
-              <span className="text-xs text-muted-foreground mb-1.5 block">Strategy</span>
-              <div className="flex gap-2 flex-wrap">
-                {(['earliest', 'latest', 'timestamp', 'offset'] as Strategy[]).map((s) => (
-                  <Button key={s} size="sm" variant={strategy === s ? 'default' : 'outline'} onClick={() => setStrategy(s)}>
-                    {s}
-                  </Button>
+            <Field className="flex flex-col gap-1.5">
+              <FieldLabel className="text-xs font-medium text-foreground">
+                Reset strategy
+              </FieldLabel>
+              <SegmentedControl
+                value={strategy}
+                onValueChange={(next) => {
+                  if (next) setStrategy(next as Strategy)
+                }}
+                className={cn(sdkSegmentedClass, 'w-full justify-between')}
+              >
+                <SegmentedControlIndicator
+                  className={sdkSegmentedIndicatorClass}
+                />
+                {STRATEGIES.map((s) => (
+                  <SegmentedControlItem
+                    key={s.value}
+                    value={s.value}
+                    className={cn(
+                      sdkSegmentedItemClass,
+                      'flex-1 justify-center',
+                    )}
+                  >
+                    {s.label}
+                  </SegmentedControlItem>
                 ))}
-              </div>
-            </div>
+              </SegmentedControl>
+            </Field>
 
             {strategy === 'timestamp' && (
-              <div className="flex flex-col gap-2">
-                <div>
-                  <label className="text-xs text-muted-foreground mb-1.5 block">Date &amp; Time</label>
+              <div className="flex flex-col gap-3">
+                <Field className="flex flex-col gap-1.5">
+                  <FieldLabel className="text-xs font-medium text-foreground">
+                    Date and time
+                  </FieldLabel>
                   <Input
                     type="datetime-local"
                     value={datetimeLocal}
-                    onChange={(e) => {
-                      setDatetimeLocal(e.target.value)
-                      if (e.target.value) {
-                        setTimestampMs(String(new Date(e.target.value).getTime()))
-                      } else {
-                        setTimestampMs('')
-                      }
+                    onValueChange={(val) => {
+                      setDatetimeLocal(val)
+                      setTimestampMs(
+                        val ? String(new Date(val).getTime()) : '',
+                      )
                     }}
+                    className={sdkStandaloneInputClass}
                   />
-                </div>
-                <div>
-                  <label className="text-xs text-muted-foreground mb-1.5 block">Unix ms <span className="text-muted-foreground/60">(auto-filled from above)</span></label>
+                </Field>
+
+                <Field className="flex flex-col gap-1.5">
+                  <FieldLabel className="text-xs font-medium text-foreground">
+                    Unix timestamp (ms)
+                  </FieldLabel>
                   <Input
                     type="number"
                     value={timestampMs}
-                    onChange={(e) => {
-                      setTimestampMs(e.target.value)
-                      if (e.target.value) {
-                        const d = new Date(Number(e.target.value))
-                        const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+                    onValueChange={(val) => {
+                      setTimestampMs(val)
+                      if (val && !Number.isNaN(Number(val))) {
+                        const d = new Date(Number(val))
+                        const local = new Date(
+                          d.getTime() - d.getTimezoneOffset() * 60_000,
+                        )
+                          .toISOString()
+                          .slice(0, 16)
                         setDatetimeLocal(local)
                       } else {
                         setDatetimeLocal('')
                       }
                     }}
                     placeholder="e.g. 1700000000000"
+                    className={cn(sdkStandaloneInputClass, 'font-mono')}
                   />
-                </div>
+                  <FieldDescription className="text-xs text-muted-foreground">
+                    Auto-synced with the date and time field above.
+                  </FieldDescription>
+                </Field>
               </div>
             )}
 
             {strategy === 'offset' && (
-              <div className="flex flex-col gap-2">
-                <p className="text-xs text-muted-foreground">This offset is applied to every partition. Offset 200 on P0 is a different message than offset 200 on P1. Use <strong>timestamp</strong> to seek all partitions to the same point in time.</p>
-                <div>
-                  <label className="text-xs text-muted-foreground mb-1.5 block">Exact offset</label>
-                  <Input type="number" value={exactOffset} onChange={(e) => setExactOffset(e.target.value)} placeholder="e.g. 12345" />
-                </div>
+              <div className="flex flex-col gap-3">
+                <Field className="flex flex-col gap-1.5">
+                  <FieldLabel className="text-xs font-medium text-foreground">
+                    Exact offset
+                  </FieldLabel>
+                  <NumberInput
+                    min={0}
+                    step={1}
+                    value={exactOffset}
+                    onValueChange={setExactOffset}
+                  >
+                    <NumberInputGroup className="flex h-9 items-center overflow-hidden rounded-md border border-border bg-background focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20">
+                      <NumberInputDecrement
+                        aria-label="Decrease offset"
+                        className="inline-flex h-full w-9 items-center justify-center border-r border-border text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                      >
+                        <Minus className="size-3.5" aria-hidden="true" />
+                      </NumberInputDecrement>
+                      <NumberInputControl
+                        placeholder="e.g. 12345"
+                        className="h-full min-w-0 flex-1 bg-transparent px-3 font-mono text-sm text-foreground outline-none"
+                      />
+                      <NumberInputIncrement
+                        aria-label="Increase offset"
+                        className="inline-flex h-full w-9 items-center justify-center border-l border-border text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                      >
+                        <Plus className="size-3.5" aria-hidden="true" />
+                      </NumberInputIncrement>
+                    </NumberInputGroup>
+                  </NumberInput>
+                  <FieldDescription className="text-xs text-muted-foreground">
+                    Applied to every partition of the selected topic. Use
+                    Timestamp to seek partitions to a shared point in time.
+                  </FieldDescription>
+                </Field>
+
                 <OffsetExceedsLogEndWarning
                   offsets={group?.offsets ?? []}
-                  scope={scope}
-                  topic={topic}
+                  topic={topic ?? ''}
                   exactOffset={exactOffset}
                 />
-                <OffsetReferenceTable offsets={group?.offsets ?? []} scope={scope} topic={topic} />
+                <OffsetReferenceTable
+                  offsets={group?.offsets ?? []}
+                  topic={topic ?? ''}
+                />
               </div>
             )}
 
-            {resetMutation.error && (
-              <p className="text-sm text-destructive">{(resetMutation.error as Error).message}</p>
+            {(localError || error) && (
+              <p role="alert" className="text-xs text-destructive">
+                {localError ?? error?.message}
+              </p>
             )}
 
-            <div className="flex justify-end gap-2 pt-1">
-              <Button variant="ghost" onClick={handleClose}>Cancel</Button>
+            <div className="flex justify-end gap-2 border-t border-border pt-3">
+              <DialogClose className={sdkButtonClass('ghost', 'sm')}>
+                Cancel reset
+              </DialogClose>
               <Button
                 onClick={handlePreview}
-                disabled={resetMutation.isPending || !topic || (activeMembers > 0 && !force)}
+                disabled={
+                  isPending ||
+                  !topic ||
+                  missingStrategyInput ||
+                  (activeMembers > 0 && !force)
+                }
+                className={sdkButtonClass('primary', 'sm')}
               >
-                {resetMutation.isPending ? 'Loading…' : 'Preview →'}
+                <LoaderCircle
+                  data-show="pending"
+                  className="size-3.5 animate-spin"
+                  aria-hidden="true"
+                />
+                Preview offset changes
               </Button>
             </div>
           </div>
@@ -210,35 +463,56 @@ export function ResetOffsetsModal({ open, clusterId, groupId, onClose }: ResetOf
         {step === 'preview' && preview && (
           <div className="flex flex-col gap-3">
             {preview.active_members > 0 && (
-              <div className="px-3 py-2 rounded-md bg-amber-50 border border-amber-200 dark:bg-amber-950 dark:border-amber-800 text-sm text-amber-700 dark:text-amber-300">
-                ⚠ {preview.active_members} active member{preview.active_members !== 1 ? 's' : ''} — running consumers will likely re-commit their own offsets and undo this reset within seconds.
+              <div className="rounded-lg border border-amber-600/35 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                {preview.active_members} active member
+                {preview.active_members === 1 ? '' : 's'} — running consumers
+                may overwrite this reset within seconds.
               </div>
             )}
+
             {preview.diff.length === 0 ? (
-              <div className="px-3 py-3 rounded-md bg-muted border text-sm text-muted-foreground">
-                All partitions are already at the requested position — no change needed.
-                This typically means the topic has no retained messages before the current committed offset.
+              <div className="rounded-lg border border-border bg-muted/50 px-3.5 py-3 text-xs text-muted-foreground">
+                All partitions are already at the requested position — no change
+                needed.
               </div>
             ) : (
               <>
-                <p className="text-sm text-muted-foreground">
-                  Preview — {preview.diff.length} partition{preview.diff.length !== 1 ? 's' : ''} will change
+                <p className="text-xs text-muted-foreground">
+                  {preview.diff.length} partition
+                  {preview.diff.length === 1 ? '' : 's'} will change on{' '}
+                  <span className="font-mono text-foreground">{topic}</span>:
                 </p>
                 <DiffTable diff={preview.diff} />
               </>
             )}
-            {resetMutation.error && (
-              <p className="text-sm text-destructive">{(resetMutation.error as Error).message}</p>
+
+            {(localError || error) && (
+              <p role="alert" className="text-xs text-destructive">
+                {localError ?? error?.message}
+              </p>
             )}
-            <div className="flex justify-end gap-2 pt-1">
-              <Button variant="ghost" onClick={reset}>← Back</Button>
+
+            <div className="flex justify-end gap-2 border-t border-border pt-3">
+              <Button
+                onClick={backToConfigure}
+                className={sdkButtonClass('ghost', 'sm')}
+              >
+                Back to configuration
+              </Button>
               {preview.diff.length > 0 && (
                 <Button
-                  variant="destructive"
                   onClick={handleApply}
-                  disabled={resetMutation.isPending}
+                  disabled={isPending}
+                  data-agent-confirm={`Resets committed offsets for consumer group ${groupId} on topic ${topic ?? 'selected topic'}`}
+                  className={sdkButtonClass('destructive', 'sm')}
                 >
-                  {resetMutation.isPending ? 'Applying…' : `Apply to ${preview.diff.length} partition${preview.diff.length !== 1 ? 's' : ''}`}
+                  <LoaderCircle
+                    data-show="pending"
+                    className="size-3.5 animate-spin"
+                    aria-hidden="true"
+                  />
+                  Apply reset to {preview.diff.length} partition
+                  {preview.diff.length === 1 ? '' : 's'}
                 </Button>
               )}
             </div>
@@ -246,10 +520,20 @@ export function ResetOffsetsModal({ open, clusterId, groupId, onClose }: ResetOf
         )}
 
         {step === 'done' && (
-          <div className="text-center py-4">
-            <p className="text-sm font-medium mb-1">✓ Offsets reset successfully</p>
-            <p className="text-sm text-muted-foreground mb-4">Consumers will resume from the new positions.</p>
-            <Button onClick={handleClose}>Done</Button>
+          <div className="flex flex-col items-center py-4 text-center">
+            <CheckCircle2
+              className="mb-2 size-8 text-emerald-700 dark:text-emerald-400"
+              aria-hidden="true"
+            />
+            <p className="text-sm font-semibold text-foreground">
+              Offsets reset successfully
+            </p>
+            <p className="mt-1 mb-4 text-xs text-muted-foreground">
+              Consumers will resume reading from the updated offsets.
+            </p>
+            <DialogClose className={sdkButtonClass('primary', 'sm')}>
+              Done
+            </DialogClose>
           </div>
         )}
       </DialogContent>
@@ -257,74 +541,87 @@ export function ResetOffsetsModal({ open, clusterId, groupId, onClose }: ResetOf
   )
 }
 
-function OffsetExceedsLogEndWarning({ offsets, scope, topic, exactOffset }: { offsets: GroupOffset[]; scope: 'all' | 'topic'; topic: string; exactOffset: string }) {
-  if (!exactOffset) return null
-  const val = Number(exactOffset)
-  if (isNaN(val)) return null
-
-  const relevant = scope === 'topic' && topic ? offsets.filter((o) => o.topic === topic) : offsets
-  const maxLogEnd = relevant.length > 0 ? Math.max(...relevant.map((o) => o.log_end_offset)) : -1
-  if (maxLogEnd < 0 || val <= maxLogEnd) return null
+export function ResetOffsetsModal({
+  open,
+  clusterId,
+  groupId,
+  onClose,
+}: ResetOffsetsModalProps) {
+  const { data: group } = useConsumerGroup(clusterId, groupId)
+  const resetMutation = useResetOffsets(clusterId, groupId)
 
   return (
-    <p className="text-xs text-amber-600 dark:text-amber-400">
-      ⚠ Offset {val.toLocaleString()} exceeds the current log end ({maxLogEnd.toLocaleString()}). The consumer will wait at this position with no messages to read until new messages are produced.
+    <ResetOffsetsDialogView
+      open={open}
+      groupId={groupId}
+      group={group}
+      isPending={resetMutation.isPending}
+      error={resetMutation.error as Error | null}
+      onSubmitReset={(body) => resetMutation.mutateAsync(body)}
+      onResetMutation={() => resetMutation.reset()}
+      onClose={onClose}
+    />
+  )
+}
+
+function OffsetExceedsLogEndWarning({
+  offsets,
+  topic,
+  exactOffset,
+}: {
+  offsets: GroupOffset[]
+  topic: string
+  exactOffset: number | null
+}) {
+  if (exactOffset === null || Number.isNaN(exactOffset)) return null
+
+  const relevant = topic ? offsets.filter((o) => o.topic === topic) : offsets
+  const maxLogEnd =
+    relevant.length > 0 ? Math.max(...relevant.map((o) => o.log_end_offset)) : -1
+  if (maxLogEnd < 0 || exactOffset <= maxLogEnd) return null
+
+  return (
+    <p className="rounded-md border border-amber-600/35 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+      Offset {exactOffset.toLocaleString()} exceeds the current log end (
+      {maxLogEnd.toLocaleString()}). Consumers will wait until new messages are
+      produced.
     </p>
   )
 }
 
-function OffsetReferenceTable({ offsets, scope, topic }: { offsets: GroupOffset[]; scope: 'all' | 'topic'; topic: string }) {
-  if (offsets.length === 0) return null
+function OffsetReferenceTable({
+  offsets,
+  topic,
+}: {
+  offsets: GroupOffset[]
+  topic: string
+}) {
+  if (!topic || offsets.length === 0) return null
 
-  if (scope === 'topic' && topic) {
-    const partitions = offsets.filter((o) => o.topic === topic).sort((a, b) => a.partition - b.partition)
-    if (partitions.length === 0) return null
-    return (
-      <div>
-        <p className="text-xs text-muted-foreground mb-1.5">Current offset ranges (for reference)</p>
-        <div className="rounded-md border overflow-hidden text-xs">
-          <div className="grid px-3 py-1.5 bg-muted/50 text-muted-foreground" style={{ gridTemplateColumns: '40px 1fr 1fr' }}>
-            <span>P#</span><span>Committed</span><span>Log End</span>
-          </div>
-          {partitions.map((o) => (
-            <div key={o.partition} className="grid px-3 py-1.5 border-t font-mono" style={{ gridTemplateColumns: '40px 1fr 1fr' }}>
-              <span className="text-muted-foreground">{o.partition}</span>
-              <span>{formatNumber(o.committed_offset)}</span>
-              <span>{formatNumber(o.log_end_offset)}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    )
-  }
-
-  // scope === 'all': show per-topic min start / max log end
-  const topicMap = new Map<string, { minCommitted: number; maxLogEnd: number }>()
-  for (const o of offsets) {
-    const existing = topicMap.get(o.topic)
-    if (!existing) {
-      topicMap.set(o.topic, { minCommitted: o.committed_offset, maxLogEnd: o.log_end_offset })
-    } else {
-      topicMap.set(o.topic, {
-        minCommitted: Math.min(existing.minCommitted, o.committed_offset),
-        maxLogEnd: Math.max(existing.maxLogEnd, o.log_end_offset),
-      })
-    }
-  }
-  const rows = Array.from(topicMap.entries()).sort(([a], [b]) => a.localeCompare(b))
+  const partitions = offsets
+    .filter((o) => o.topic === topic)
+    .sort((a, b) => a.partition - b.partition)
+  if (partitions.length === 0) return null
 
   return (
     <div>
-      <p className="text-xs text-muted-foreground mb-1.5">Current offset ranges (for reference)</p>
-      <div className="rounded-md border overflow-hidden text-xs max-h-40 overflow-y-auto">
-        <div className="grid px-3 py-1.5 bg-muted/50 text-muted-foreground" style={{ gridTemplateColumns: '1fr 90px 90px' }}>
-          <span>Topic</span><span>Min Committed</span><span>Max Log End</span>
+      <p className="mb-1.5 text-xs text-muted-foreground">
+        Current offset ranges for <span className="font-mono">{topic}</span>
+      </p>
+      <div className="max-h-40 overflow-y-auto rounded-lg border border-border text-xs">
+        <div className="grid grid-cols-[44px_1fr_1fr] bg-muted/40 px-3 py-1.5 text-[11px] font-medium text-muted-foreground">
+          <span>P#</span>
+          <span>Committed</span>
+          <span>Log End</span>
         </div>
-        {rows.map(([t, { minCommitted, maxLogEnd }]) => (
-          <div key={t} className="grid px-3 py-1.5 border-t font-mono" style={{ gridTemplateColumns: '1fr 90px 90px' }}>
-            <span className="truncate text-muted-foreground">{t}</span>
-            <span>{formatNumber(minCommitted)}</span>
-            <span>{formatNumber(maxLogEnd)}</span>
+        {partitions.map((o) => (
+          <div
+            key={o.partition}
+            className="grid grid-cols-[44px_1fr_1fr] border-t border-border px-3 py-1.5 font-mono tabular-nums"
+          >
+            <span className="text-muted-foreground">{o.partition}</span>
+            <span>{formatNumber(o.committed_offset)}</span>
+            <span>{formatNumber(o.log_end_offset)}</span>
           </div>
         ))}
       </div>
@@ -334,7 +631,7 @@ function OffsetReferenceTable({ offsets, scope, topic }: { offsets: GroupOffset[
 
 function DiffTable({ diff }: { diff: ResetOffsetsDiff[] }) {
   return (
-    <div className="rounded-md border max-h-64 overflow-y-auto">
+    <div className="max-h-64 overflow-y-auto rounded-lg border border-border">
       <Table>
         <TableHeader>
           <TableRow>
@@ -349,11 +646,25 @@ function DiffTable({ diff }: { diff: ResetOffsetsDiff[] }) {
           {diff.map((row) => (
             <TableRow key={`${row.topic}-${row.partition}`}>
               <TableCell className="font-mono text-xs">{row.topic}</TableCell>
-              <TableCell>{row.partition}</TableCell>
-              <TableCell className="text-muted-foreground">{formatNumber(row.old_offset)}</TableCell>
-              <TableCell>{formatNumber(row.new_offset)}</TableCell>
-              <TableCell className={cn(row.delta < 0 ? 'text-amber-600' : 'text-green-600')}>
-                {row.delta > 0 ? '+' : ''}{formatNumber(row.delta)}
+              <TableCell className="font-mono text-xs">
+                {row.partition}
+              </TableCell>
+              <TableCell className="font-mono text-xs text-muted-foreground tabular-nums">
+                {formatNumber(row.old_offset)}
+              </TableCell>
+              <TableCell className="font-mono text-xs tabular-nums">
+                {formatNumber(row.new_offset)}
+              </TableCell>
+              <TableCell
+                className={cn(
+                  'font-mono text-xs font-medium tabular-nums',
+                  row.delta < 0
+                    ? 'text-amber-800 dark:text-amber-300'
+                    : 'text-emerald-800 dark:text-emerald-300',
+                )}
+              >
+                {row.delta > 0 ? '+' : ''}
+                {formatNumber(row.delta)}
               </TableCell>
             </TableRow>
           ))}

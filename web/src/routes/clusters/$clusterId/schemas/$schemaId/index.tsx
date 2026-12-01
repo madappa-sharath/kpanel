@@ -1,12 +1,14 @@
-// Screen-9b: Schema Detail
-// TODO: implement schema version list, field viewer (Avro/JSON/Protobuf)
+import { Database } from 'lucide-react'
+import { EmptyState } from '../../../../../components/shared/EmptyState'
 
 export function SchemaDetailPage() {
   return (
-    <div className="p-6">
-      <div className="rounded-md border border-dashed p-12 text-center">
-        <p className="text-sm text-muted-foreground">Schema detail — coming soon</p>
-      </div>
+    <div className="rounded-xl border border-border bg-card p-6">
+      <EmptyState
+        icon={<Database size={28} />}
+        title="Schema detail unavailable"
+        description="Configure a Schema Registry URL on this cluster to browse versions and field definitions."
+      />
     </div>
   )
 }

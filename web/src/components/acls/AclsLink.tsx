@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { ShieldCheck } from 'lucide-react'
 import { useAcls } from '../../hooks/useAcls'
 import { useClusters } from '../../hooks/useCluster'
-import { Button } from '#/components/ui/button'
+import { sdkButtonClass } from '#/components/sdk/styles'
 
 interface AclsLinkProps {
   clusterId: string
@@ -20,11 +20,14 @@ export function AclsLink({ clusterId, resource, className }: AclsLinkProps) {
   if (!eligible || !isSuccess) return null
 
   return (
-    <Button variant="ghost" size="sm" className={className} asChild>
-      <Link to="/clusters/$clusterId/acls" params={{ clusterId }} search={{ resource }}>
-        <ShieldCheck className="h-4 w-4" />
-        ACLs
-      </Link>
-    </Button>
+    <Link
+      to="/clusters/$clusterId/acls"
+      params={{ clusterId }}
+      search={{ resource }}
+      className={sdkButtonClass('outline', 'xs', className)}
+    >
+      <ShieldCheck className="size-3.5" aria-hidden="true" />
+      ACLs
+    </Link>
   )
 }

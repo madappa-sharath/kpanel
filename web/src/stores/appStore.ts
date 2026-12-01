@@ -30,7 +30,8 @@ export interface TopicListState {
 export interface GroupListState {
   search: string
   stateFilter: string
-  sortBy: 'lag-desc' | 'lag-asc' | 'group-id'
+  sortBy: 'lag-desc' | 'lag-asc' | 'group-id' | 'members-desc'
+  laggingOnly?: boolean
   page: number
 }
 
