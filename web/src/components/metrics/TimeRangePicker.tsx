@@ -1,4 +1,13 @@
-import { Button } from '#/components/ui/button'
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control'
+import {
+  sdkSegmentedClass,
+  sdkSegmentedIndicatorClass,
+  sdkSegmentedItemClass,
+} from '#/components/sdk/styles'
 
 export type TimeRange = '1h' | '3h' | '6h' | '12h' | '1d' | '3d' | '7d'
 
@@ -11,18 +20,24 @@ interface TimeRangePickerProps {
 
 export function TimeRangePicker({ value, onChange }: TimeRangePickerProps) {
   return (
-    <div className="flex items-center gap-1">
+    <SegmentedControl
+      aria-label="Metrics time range"
+      value={value}
+      onValueChange={(next) => {
+        if (next) onChange(next as TimeRange)
+      }}
+      className={sdkSegmentedClass}
+    >
+      <SegmentedControlIndicator className={sdkSegmentedIndicatorClass} />
       {RANGES.map((r) => (
-        <Button
+        <SegmentedControlItem
           key={r}
-          size="sm"
-          variant={r === value ? 'default' : 'outline'}
-          className="h-7 px-2.5 text-xs"
-          onClick={() => onChange(r)}
+          value={r}
+          className={sdkSegmentedItemClass}
         >
           {r}
-        </Button>
+        </SegmentedControlItem>
       ))}
-    </div>
+    </SegmentedControl>
   )
 }

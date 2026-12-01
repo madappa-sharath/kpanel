@@ -1,7 +1,6 @@
-// Schema detail layout — breadcrumb wrapper, ready for tabs when implemented.
-
 import { Link, Outlet, useParams } from '@tanstack/react-router'
-import { ChevronRight } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
+import { sdkButtonClass } from '#/components/sdk/styles'
 
 export function SchemaLayout() {
   const { clusterId, schemaId } = useParams({ strict: false }) as {
@@ -10,23 +9,24 @@ export function SchemaLayout() {
   }
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="px-6 pt-5 pb-0">
-        <div className="flex items-center gap-1.5 text-sm text-muted-foreground mb-4">
-          <Link
-            to="/clusters/$clusterId/schemas"
-            params={{ clusterId }}
-            className="hover:text-foreground transition-colors"
-          >
-            Schemas
-          </Link>
-          <ChevronRight size={13} />
-          <span className="text-foreground font-mono">{schemaId}</span>
+    <div className="mx-auto w-full max-w-7xl shrink-0 px-6 py-5">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="font-mono text-xl font-semibold tracking-tight text-foreground">
+            {schemaId}
+          </h1>
+          <p className="mt-1 text-xs text-muted-foreground">Schema subject</p>
         </div>
+        <Link
+          to="/clusters/$clusterId/schemas"
+          params={{ clusterId }}
+          className={sdkButtonClass('outline', 'sm')}
+        >
+          <ArrowLeft className="size-3.5" aria-hidden="true" />
+          All schemas
+        </Link>
       </div>
-      <div className="flex-1 overflow-auto">
-        <Outlet />
-      </div>
+      <Outlet />
     </div>
   )
 }

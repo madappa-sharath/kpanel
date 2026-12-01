@@ -2,8 +2,8 @@
 
 ## Stack
 - **Runtime/tooling:** Bun (package manager, dev server, bundler) — no Node, no npm
-- **Framework:** React 18 + TypeScript (strict)
-- **UI:** shadcn/ui (zinc palette) + Tailwind CSS v4
+- **Framework:** React 19 + TypeScript (strict)
+- **UI:** `@ui-sdk/react` + `@ui-sdk/core` headless primitives + Tailwind CSS v4 (zinc palette)
 - **Routing:** TanStack Router v1 (code-based, no file codegen)
 - **Data fetching:** TanStack Query v5
 - **State:** Zustand v5 (persisted via localStorage)
@@ -14,6 +14,7 @@
 sfw bun install      # install deps through Socket Firewall
 bun dev.ts           # dev server on :3000 (/api proxy → :8080; HMR off, save then refresh)
 bun build.ts         # production build → dist/
+bun test             # unit and agent-accessibility tests (jsdom + Testing Library)
 bun run typecheck    # tsc --noEmit
 ```
 
@@ -24,52 +25,58 @@ Root `make setup` and build targets wrap Bun installs with `sfw`. Socket Firewal
 - **No Vite, no PostCSS, no tailwind.config.ts** — Bun handles everything natively
 - Dev: `Bun.serve()` with `bun-plugin-tailwind`, configured in `bunfig.toml`
 - Prod: `Bun.build()` JS API in `build.ts` (CLI doesn't support plugins yet)
-- Path alias `@/*` → `src/*` defined in `tsconfig.json` — Bun reads this automatically, do NOT add `alias` to `Bun.build()` (it's not a valid `BuildConfig` property)
+- Path aliases `#/*` and `@/*` → `src/*` defined in `tsconfig.json` / `package.json` — Bun reads these automatically, do NOT add `alias` to `Bun.build()`
 
 ## Tailwind v4
-- Single `@import "tailwindcss"` in `src/index.css` — no `@tailwind` directives
+- `@layer ui-sdk;` declared at the top of `src/index.css` before `@import "tailwindcss"`
 - Dark mode via `@custom-variant dark (&:is(.dark *))` — toggled by `.dark` class on `<html>`
 - `@theme inline` block maps CSS vars to Tailwind color tokens (e.g. `--color-background: var(--background)`)
-- shadcn zinc light/dark vars defined on `:root` and `.dark` in `src/index.css`
+- Zinc light/dark tokens defined on `:root` and `.dark` in `src/index.css`
 
 ## Directory layout
 ```
 src/
-├── main.tsx              — ReactDOM.render, theme init (applies .dark class)
+├── main.tsx              — createRoot, theme init, WebMCP agent registration
 ├── App.tsx               — empty, router handles everything
-├── index.css             — Tailwind import + shadcn CSS vars + @theme inline
+├── index.css             — @layer ui-sdk + Tailwind import + theme tokens
 ├── router.ts             — full TanStack Router route tree
-├── types/                — cluster.ts, topic.ts, consumer.ts
+├── types/                — cluster.ts, topic.ts, consumer.ts, broker.ts, acl.ts, metrics.ts
 ├── lib/
+│   ├── agent.ts          — createAgent + registerTools (WebMCP)
 │   ├── api.ts            — typed fetch wrappers for all API endpoints
 │   ├── queryKeys.ts      — TanStack Query key factory
-│   └── utils.ts          — cn() (clsx + twMerge), formatNumber, slugify
+│   └── utils.ts          — cn() (clsx + twMerge), formatNumber, formatBytes, slugify
 ├── stores/
-│   └── appStore.ts       — zustand: activeClusterId, sidebarCollapsed, theme
-├── hooks/                — useCluster, useTopics, useConsumerGroups, useClusterConnection
+│   └── appStore.ts       — zustand: activeClusterId, theme, writeModeEnabled, list filters
+├── hooks/                — useCluster, useTopics, useConsumerGroups, useBrokers, useAcls, useMetrics, useCopyToClipboard
 ├── components/
-│   ├── ui/               — shadcn/ui primitives (never edit directly)
-│   ├── shell/            — AppShell, Sidebar, Header (theme toggle), ClusterSwitcher
-│   ├── shared/           — DataTable, StatusBadge, PageHeader, EmptyState, ConfirmModal, ErrorBoundary
-│   ├── clusters/         — ClusterForm (3-step wizard), AWSAuthAlert
-│   ├── topics/           — TopicTable, CreateTopicModal, MessageBrowser (browse),
-│   │                       MessageSearch (topic search), MessageList (shared rows)
-│   └── consumer-groups/  — GroupTable, LagChart, ResetOffsetsModal
+│   ├── sdk/              — shared @ui-sdk Tailwind class helpers (styles.ts) and Toaster
+│   ├── ui/               — pure CSS/HTML presentational primitives (alert, badge, skeleton, table)
+│   ├── shell/            — AppShell, Sidebar, Header, ClusterSwitcher, CommandPalette, UpdateBanner
+│   ├── shared/           — DataTable, StatusBadge, PageHeader, EmptyState, ConfirmModal, WriteModeControl, ErrorBoundary
+│   ├── clusters/         — ClusterForm, AWSContextCard, AWSAuthAlert
+│   ├── topics/           — TopicTable, TopicQuickDrawer, CreateTopicModal, IncreasePartitionsModal, DeleteTopicModal,
+│   │                       ProduceMessageModal, MessageBrowser, MessageSearch, MessageList
+│   ├── consumer-groups/  — GroupTable, GroupQuickDrawer, LagChart, ResetOffsetsModal
+│   ├── acls/             — CreateAclModal, IamAclNotice, AclsLink
+│   └── metrics/          — MetricsChart, MetricsErrorBanner, TimeRangePicker
 └── routes/
     ├── welcome.tsx
     ├── settings/index.tsx
     └── clusters/$clusterId/
         ├── __layout.tsx           — injects AWSAuthAlert for AWS clusters
-        ├── index.tsx              — Dashboard (stat cards, partition health, config table)
+        ├── index.tsx              — Dashboard (KPI cards, partition health, broker fleet, config audit)
         ├── brokers/index.tsx, $brokerId.tsx
         ├── topics/index.tsx
-        ├── topics/$topicName/__layout.tsx   — tab bar (Overview/Partitions/Configuration/Messages/Search)
+        ├── topics/$topicName/__layout.tsx   — section nav (Overview/Partitions/Configuration/Messages/Search)
         ├── topics/$topicName/index.tsx, partitions.tsx, config.tsx, messages.tsx, search.tsx
         ├── consumer-groups/index.tsx
-        ├── consumer-groups/$groupId/__layout.tsx  — tab bar (Members/Offsets/Lag)
+        ├── consumer-groups/$groupId/__layout.tsx  — section nav (Members/Offsets/Lag)
         ├── consumer-groups/$groupId/members.tsx, offsets.tsx, lag.tsx
+        ├── metrics/index.tsx
         ├── schemas/index.tsx, $schemaId/__layout.tsx, $schemaId/index.tsx
-        └── acls/index.tsx
+        ├── acls/index.tsx
+        └── settings/index.tsx
 ```
 
 ## TanStack Router conventions
@@ -89,57 +96,44 @@ Effects are an escape hatch for synchronizing with **external systems** (timers,
 
 ### Anti-patterns — do NOT use useEffect for these
 
-**1. Adjusting state when props/state change → derive during render**
+**1. Adjusting state when props/state change → derive during render (or key the subtree)**
 ```tsx
-// BAD: effect to clear stale selection
-useEffect(() => {
-  if (!items.some(i => i.id === selectedId)) setSelectedId(null)
-}, [items])
-
 // GOOD: derive during render
 const effectiveSelectedId = items.some(i => i.id === selectedId) ? selectedId : null
+
+// GOOD: reset state cleanly when route param changes by keying the inner component
+<TopicLayoutInner key={`${clusterId}/${topicName}`} clusterId={clusterId} topicName={topicName} />
 ```
 
 **2. Syncing state from async data → nullable override pattern**
 ```tsx
-// BAD: effect to default state from query
-useEffect(() => {
-  if (data?.value && !localValue) setLocalValue(data.value)
-}, [data?.value])
-
-// GOOD: null = not yet overridden by user, derive effective value
 const [override, setOverride] = useState<string | null>(null)
 const effectiveValue = override ?? data?.value ?? ''
 ```
 
 **3. Reacting to user interactions → put logic in the event handler**
-```tsx
-// BAD: effect that reacts to mode change
-useEffect(() => {
-  if (mode === 'search') setIsLive(false)
-}, [mode])
-
-// GOOD: handle in the click handler that changes mode
-<button onClick={() => { setMode('search'); setIsLive(false) }}>Search</button>
-```
 
 **4. Updating a ref with the latest closure → assign during render**
 ```tsx
-// BAD: effect on every render just to update a ref
-useEffect(() => { callbackRef.current = () => doSomething() })
-
-// GOOD: refs are safe to assign during render
 callbackRef.current = () => doSomething()
 ```
 
-**5. Chains of effects** — multiple effects where one sets state that triggers another. Flatten the logic into event handlers or derive values during render.
+**5. Chains of effects** — flatten logic into event handlers or derive values during render.
 
 ## UI conventions
 
+### `@ui-sdk/react` primitives
+- Import every interactive primitive from its per-component entry point (`@ui-sdk/react/button`, `@ui-sdk/react/dialog`, `@ui-sdk/react/alert-dialog`, `@ui-sdk/react/drawer`, `@ui-sdk/react/select`, `@ui-sdk/react/input`, `@ui-sdk/react/segmented-control`, `@ui-sdk/react/switch`, `@ui-sdk/react/radio`, `@ui-sdk/react/password-input`, `@ui-sdk/react/popover`, `@ui-sdk/react/menu`, `@ui-sdk/react/command`, `@ui-sdk/react/meter`, `@ui-sdk/react/resizable`, `@ui-sdk/react/toast`, etc.).
+- Read `node_modules/@ui-sdk/react/docs/llms.txt` and `node_modules/@ui-sdk/react/docs/components/<name>.md` before introducing a primitive.
+- Style primitives using the shared helpers in `src/components/sdk/styles.ts`.
+- Give every interactive control a unique accessible name so keyboard navigation and `createAgent().snapshot()` work cleanly.
+- Gate write-mode unlock controls and mutating/destructive Kafka actions with `data-agent-confirm`.
+- Keep `src/components/ui/` strictly for zero-dependency presentational HTML/CSS primitives (`alert`, `badge`, `skeleton`, `table`). Do not re-introduce Radix UI or shadcn wrappers.
+
 ### Never use
 - Inline `style={{ ... }}` with arbitrary values — use Tailwind classes
-- Custom CSS variables like `--k-*` — these no longer exist
-- Raw `<button>` or `<a>` for interactive elements — use shadcn `Button` / `Link`
+- Custom CSS variables like `--k-*` — these do not exist
+- Raw `<button>` for interactive controls — use `@ui-sdk/react/button` (or TanStack Router `<Link>` for navigation)
 
 ### Color tokens
 ```tsx
@@ -147,50 +141,38 @@ bg-background / text-foreground      // page chrome
 bg-card                              // panels, bordered sections
 text-muted-foreground                // labels, secondary text
 border-border                        // all borders
-text-destructive                     // errors
-text-amber-600 dark:text-amber-400   // warnings
-text-green-600 dark:text-green-400   // success / connected
+text-destructive                     // errors and explicit denies
+text-amber-600 dark:text-amber-400   // warnings and MSK badges
+text-emerald-600 dark:text-emerald-400 // ok / connected / allow
 font-mono text-xs                    // code, IDs, Kafka keys only
 ```
 
-### Status badges
-Use `StatusBadge` from `components/shared/StatusBadge` for ok/warn/error/neutral/msk.
-For one-off badges use shadcn `Badge variant="outline"` with explicit color classes:
-```tsx
-// warning
-<Badge variant="outline" className="text-amber-600 border-amber-600/30 bg-amber-50 dark:bg-amber-950 dark:text-amber-400">
-// ok
-<Badge variant="outline" className="text-green-600 border-green-600/30 bg-green-50 dark:bg-green-950 dark:text-green-400">
-// error
-<Badge variant="destructive">
-```
+### Section navigation (layout routes)
+Routed sub-pages use semantic `<nav>` with TanStack Router `<Link>` elements and `aria-current="page"` so native link behaviors (middle-click, open in new tab, copy link) work properly:
 
-### Tab bars (layout routes)
 ```tsx
-import { useRouterState } from '@tanstack/react-router'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-
 const pathname = useRouterState({ select: (s) => s.location.pathname })
-const activeTab = pathname.endsWith('/config') ? 'config' : 'overview'
 
-<Tabs value={activeTab}>
-  <TabsList>
-    <TabsTrigger value="overview" asChild>
-      <Link to="..." params={...} activeOptions={{ exact: true }}>Overview</Link>
-    </TabsTrigger>
-  </TabsList>
-</Tabs>
+<nav aria-label="Topic sections" className="flex items-center gap-1">
+  {TABS.map(({ label, value, to }) => {
+    const isActive = activeTab === value
+    return (
+      <Link
+        key={value}
+        to={to}
+        params={{ clusterId, topicName }}
+        aria-current={isActive ? 'page' : undefined}
+      >
+        {label}
+      </Link>
+    )
+  })}
+</nav>
 <Outlet />
 ```
-
-### Adding shadcn components
-```bash
-bunx shadcn@latest add <component-name>
-```
-This adds to `src/components/ui/` and installs any required Radix UI packages automatically.
 
 ## Theme system
 - `appStore.theme`: `'light' | 'dark' | 'system'` — persisted to localStorage
 - `main.tsx` applies `.dark` to `document.documentElement` and subscribes to both store changes and `prefers-color-scheme` media query
-- Header has a theme toggle button cycling light → dark → system
+- Header has a theme toggle button cycling light → dark → system, and Settings exposes a `SegmentedControl`
 - Brand color: amber `k` logo square (`bg-amber-500`) — preserved across all themes

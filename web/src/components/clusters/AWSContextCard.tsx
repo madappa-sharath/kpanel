@@ -1,23 +1,39 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronsUpDown, Cloud, Copy, RefreshCw } from 'lucide-react'
-import { api } from '../../lib/api'
-import { queryKeys } from '../../lib/queryKeys'
-import { cn } from '../../lib/utils'
-import { useCopyToClipboard } from '#/hooks/useCopyToClipboard'
-import { Button } from '#/components/ui/button'
-import { Badge } from '#/components/ui/badge'
-import { Input } from '#/components/ui/input'
-import { Skeleton } from '#/components/ui/skeleton'
-import { Popover, PopoverContent, PopoverTrigger } from '#/components/ui/popover'
+import { Button } from '@ui-sdk/react/button'
 import {
   Command,
   CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
+  CommandItemText,
   CommandList,
-} from '#/components/ui/command'
+} from '@ui-sdk/react/command'
+import { Input } from '@ui-sdk/react/input'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from '@ui-sdk/react/segmented-control'
+import { toast } from '@ui-sdk/react/toast'
+import { Check, ChevronsUpDown, Cloud, Copy, RefreshCw, Search } from 'lucide-react'
+import { api } from '../../lib/api'
+import { queryKeys } from '../../lib/queryKeys'
+import { cn } from '../../lib/utils'
+import { useCopyToClipboard } from '#/hooks/useCopyToClipboard'
+import { Badge } from '#/components/ui/badge'
+import { Skeleton } from '#/components/ui/skeleton'
+import {
+  sdkButtonClass,
+  sdkCommandItemClass,
+  sdkPopoverContentClass,
+  sdkSegmentedClass,
+  sdkSegmentedIndicatorClass,
+  sdkSegmentedItemClass,
+  sdkStandaloneInputClass,
+} from '#/components/sdk/styles'
 
 interface AWSContextCardProps {
   defaultExpanded?: boolean
@@ -71,9 +87,11 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
   const { mutate: importCluster, isPending: isImporting, variables: importingArgs } = useMutation({
     mutationFn: ({ arn, access }: { arn: string; access: 'private' | 'public' }) =>
       api.msk.import(arn, access, effectiveProfile),
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       setImportError(null)
       queryClient.invalidateQueries({ queryKey: queryKeys.connections.all() })
+      const clusterName = mskClusters?.find((c) => c.arn === vars.arn)?.name
+      toast.success('MSK cluster imported', { description: clusterName })
     },
     onError: (err: Error) => {
       setImportError(err.message)
@@ -96,54 +114,71 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
     return accessMode[arn] ?? 'private'
   }
 
-  // Renders the profile selector. When ~/.aws/config has no profiles to choose
-  // from, falls back to a static badge so users still see what they're using.
   function ProfileSelector({ compact = false }: { compact?: boolean }) {
     const current = ctx?.profile ?? '—'
     if (profiles.length === 0) {
       return (
-        <Badge variant="outline" className={cn('font-mono', compact ? 'text-xs px-1.5 py-0' : 'text-xs')}>
+        <Badge
+          variant="outline"
+          className={cn('font-mono', compact ? 'px-1.5 py-0 text-xs' : 'text-xs')}
+        >
           {current}
         </Badge>
       )
     }
     return (
       <Popover open={profilePickerOpen} onOpenChange={setProfilePickerOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            variant="outline"
-            size="sm"
-            role="combobox"
-            aria-expanded={profilePickerOpen}
-            aria-label="AWS profile"
-            className={cn(
-              'font-mono justify-between gap-1.5',
+        <PopoverTrigger
+          aria-label="AWS profile"
+          onClick={(e) => e.stopPropagation()}
+          className={sdkButtonClass(
+            'outline',
+            'xs',
+            cn(
+              'justify-between gap-1.5 font-mono',
               compact ? 'h-6 px-1.5 text-xs' : 'h-7 w-36 text-xs',
-            )}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <span className="truncate">{current}</span>
-            <ChevronsUpDown className="opacity-50 flex-shrink-0" size={11} />
-          </Button>
+            ),
+          )}
+        >
+          <span className="truncate">{current}</span>
+          <ChevronsUpDown className="size-3 shrink-0 opacity-50" aria-hidden="true" />
         </PopoverTrigger>
-        <PopoverContent className="w-56 p-0" align="start">
-          <Command>
-            <CommandInput placeholder="Search profile…" className="h-8 text-xs" />
-            <CommandList>
-              <CommandEmpty>No matching profile.</CommandEmpty>
+        <PopoverContent
+          align="start"
+          sideOffset={6}
+          className={cn(sdkPopoverContentClass, 'w-56 p-0')}
+        >
+          <PopoverTitle className="sr-only">Select AWS profile</PopoverTitle>
+          <Command onAction={handleProfileChange} className="flex flex-col">
+            <div className="flex items-center gap-2 border-b border-border px-2.5 py-1.5">
+              <Search className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <CommandInput
+                aria-label="Search AWS profile"
+                placeholder="Search profile…"
+                className="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground outline-none"
+              />
+            </div>
+            <CommandList className="max-h-56 overflow-y-auto p-1">
+              <CommandEmpty>
+                {(state) =>
+                  state.empty ? (
+                    <p className="py-4 text-center text-xs text-muted-foreground">
+                      No matching profile.
+                    </p>
+                  ) : null
+                }
+              </CommandEmpty>
               <CommandGroup>
                 {profiles.map((p) => (
-                  <CommandItem
-                    key={p}
-                    value={p}
-                    onSelect={() => handleProfileChange(p)}
-                    className="font-mono text-xs"
-                  >
+                  <CommandItem key={p} value={p} className={cn(sdkCommandItemClass, 'font-mono')}>
                     <Check
-                      size={12}
-                      className={cn('mr-2', current === p ? 'opacity-100' : 'opacity-0')}
+                      className={cn(
+                        'size-3 shrink-0',
+                        current === p ? 'opacity-100' : 'opacity-0',
+                      )}
+                      aria-hidden="true"
                     />
-                    {p}
+                    <CommandItemText className="truncate">{p}</CommandItemText>
                   </CommandItem>
                 ))}
               </CommandGroup>
@@ -156,8 +191,11 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
 
   if (isLoading) {
     return (
-      <div className="rounded-md border border-border bg-card px-4 py-2.5 flex items-center gap-2" aria-hidden="true">
-        <Skeleton className="size-3.5 rounded-full flex-shrink-0" />
+      <div
+        className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5"
+        aria-hidden="true"
+      >
+        <Skeleton className="size-3.5 shrink-0 rounded-full" />
         <Skeleton className="h-3 w-36" />
         <Skeleton className="h-5 w-20" />
         <Skeleton className="ml-auto h-3 w-28" />
@@ -165,12 +203,10 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
     )
   }
 
-  // No AWS on this machine at all, or the context request failed outright and
-  // there are no profiles to switch to.
   if (!ctx || (!ctx.valid && !ctx.recovery && profiles.length === 0)) {
     return (
-      <div className="rounded-md border border-border bg-card px-4 py-2.5 flex items-center gap-2">
-        <Cloud size={13} className="text-muted-foreground flex-shrink-0" />
+      <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5">
+        <Cloud className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="text-xs text-muted-foreground">AWS MSK</span>
         <span className="text-xs text-muted-foreground/60">No AWS credentials on this machine</span>
         <div className="ml-auto">
@@ -182,18 +218,16 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
 
   if (!expanded) {
     return (
-      <div className="rounded-md border border-border bg-card px-4 py-2.5 flex items-center gap-2">
-        <Cloud size={13} className="text-muted-foreground flex-shrink-0" />
+      <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5">
+        <Cloud className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="text-xs text-muted-foreground">AWS MSK</span>
         <ProfileSelector compact />
-        <span className="text-xs text-muted-foreground/60 truncate">
+        <span className="truncate text-xs text-muted-foreground/60">
           {ctx.valid ? ctx.account : 'credentials inactive'}
         </span>
         <Button
-          variant="ghost"
-          size="sm"
-          className="ml-auto h-6 px-2 text-xs"
           onClick={() => setExpanded(true)}
+          className={sdkButtonClass('ghost', 'xs', 'ml-auto h-6 px-2 text-xs')}
         >
           Discover clusters
         </Button>
@@ -204,51 +238,51 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
   const canDiscover = ctx.valid && !!region && !isDiscovering
 
   return (
-    <div className="rounded-md border border-border bg-card">
-      <div className="p-4 space-y-3">
+    <div className="rounded-xl border border-border bg-card">
+      <div className="space-y-3 p-4">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+          <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             AWS MSK
           </h2>
           <div className="flex items-center gap-1">
             <RecheckButton isChecking={isChecking} onRecheck={() => recheck()} />
             <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
               onClick={() => setExpanded(false)}
+              className={sdkButtonClass('ghost', 'xs', 'h-6 px-2 text-xs')}
             >
               Collapse
             </Button>
           </div>
         </div>
 
-        {/* Disabled rather than hidden, so the controls keep their position
-            across every credential state. */}
-        <div className="flex items-end gap-2 flex-wrap">
-          <Field label="Profile">
+        {/* Disabled rather than hidden, so controls keep their position across credential states. */}
+        <div className="flex flex-wrap items-end gap-2">
+          <FieldBox label="Profile">
             <ProfileSelector />
-          </Field>
-          <Field label="Region">
+          </FieldBox>
+          <FieldBox label="Region">
             <Input
               value={region}
-              onChange={(e) => setRegionOverride(e.target.value)}
+              onValueChange={setRegionOverride}
               placeholder="us-east-1"
               disabled={!ctx.valid}
-              className="h-7 w-32 font-mono text-xs"
               aria-label="AWS region"
+              className={cn(sdkStandaloneInputClass, 'h-7 w-32 px-2 font-mono text-xs')}
             />
-          </Field>
+          </FieldBox>
           <Button
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1.5"
             onClick={() => discover()}
             disabled={!canDiscover}
+            className={sdkButtonClass('outline', 'xs', 'h-7 gap-1.5')}
           >
-            {isDiscovering
-              ? <><RefreshCw size={12} className="animate-spin" /> Discovering…</>
-              : 'Discover'}
+            {isDiscovering ? (
+              <>
+                <RefreshCw className="size-3 animate-spin" aria-hidden="true" />
+                Discovering…
+              </>
+            ) : (
+              'Discover'
+            )}
           </Button>
         </div>
 
@@ -258,20 +292,33 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
             {' · lists clusters this profile can see in the region above'}
           </p>
         ) : ctx.recovery ? (
-          <p className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1.5 flex-wrap">
+          <p className="flex flex-wrap items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
             <span>
               Session expired for <span className="font-mono">{ctx.profile}</span> — run
             </span>
-            <code className="font-mono text-foreground bg-muted rounded px-1 py-0.5">
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">
               {ctx.recovery}
             </code>
             <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => copy(ctx.recovery!)}
-              className="h-5 gap-1 px-1 text-xs"
+              aria-label="Copy AWS recovery command"
+              onClick={async () => {
+                const ok = await copy(ctx.recovery!)
+                if (ok) toast.success('Command copied')
+                else toast.error('Could not copy command')
+              }}
+              className={sdkButtonClass('ghost', 'xs', 'h-5 gap-1 px-1.5 text-xs')}
             >
-              {isCopied() ? <><Check size={11} /> Copied</> : <><Copy size={11} /> Copy</>}
+              {isCopied() ? (
+                <>
+                  <Check className="size-3" aria-hidden="true" />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="size-3" aria-hidden="true" />
+                  Copy
+                </>
+              )}
             </Button>
           </p>
         ) : (
@@ -287,7 +334,11 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
           </p>
         )}
 
-        {importError && <p className="text-xs text-destructive">{importError}</p>}
+        {importError && (
+          <p role="alert" className="text-xs text-destructive">
+            {importError}
+          </p>
+        )}
       </div>
 
       {mskClusters && mskClusters.length > 0 && (
@@ -299,21 +350,22 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
             const brokerCount = access === 'public' ? c.publicBrokers.length : c.brokers.length
 
             return (
-              <div key={c.arn} className="px-4 py-3 border-b last:border-b-0 space-y-2">
+              <div key={c.arn} className="space-y-2 border-b px-4 py-3 last:border-b-0">
                 <div className="flex items-center gap-3">
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium text-foreground truncate">{c.name}</div>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium text-foreground">{c.name}</div>
                     <div className="text-xs text-muted-foreground">
                       {c.region} · {brokerCount} broker{brokerCount !== 1 ? 's' : ''}
                     </div>
                   </div>
-                  <Badge variant="outline" className="text-xs flex-shrink-0">{c.state}</Badge>
+                  <Badge variant="outline" className="shrink-0 text-xs">
+                    {c.state}
+                  </Badge>
                   <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-7 flex-shrink-0"
+                    aria-label={`Import ${c.name}`}
                     disabled={isThisImporting}
                     onClick={() => importCluster({ arn: c.arn, access })}
+                    className={sdkButtonClass('outline', 'xs', 'h-7 shrink-0')}
                   >
                     {isThisImporting ? 'Importing…' : 'Import'}
                   </Button>
@@ -322,28 +374,27 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
                 {hasPublic && (
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-muted-foreground">Connect via</span>
-                    <div className="inline-flex rounded-md border border-border bg-muted p-0.5 gap-0.5">
-                      {([
-                        { mode: 'private', label: 'VPC' },
-                        { mode: 'public', label: 'Public' },
-                      ] as const).map(({ mode, label }) => (
-                        <Button
-                          key={mode}
-                          variant="ghost"
-                          size="sm"
-                          aria-pressed={access === mode}
-                          onClick={() => setAccessMode((s) => ({ ...s, [c.arn]: mode }))}
-                          className={cn(
-                            'h-6 px-3 text-xs font-medium rounded',
-                            access === mode
-                              ? 'bg-background text-foreground shadow-sm hover:bg-background'
-                              : 'text-muted-foreground hover:text-foreground',
-                          )}
-                        >
-                          {label}
-                        </Button>
-                      ))}
-                    </div>
+                    <SegmentedControl
+                      aria-label={`Network access for ${c.name}`}
+                      value={access}
+                      onValueChange={(next) => {
+                        if (next) {
+                          setAccessMode((s) => ({
+                            ...s,
+                            [c.arn]: next as 'private' | 'public',
+                          }))
+                        }
+                      }}
+                      className={sdkSegmentedClass}
+                    >
+                      <SegmentedControlIndicator className={sdkSegmentedIndicatorClass} />
+                      <SegmentedControlItem value="private" className={cn(sdkSegmentedItemClass, 'h-6 px-2.5')}>
+                        VPC
+                      </SegmentedControlItem>
+                      <SegmentedControlItem value="public" className={cn(sdkSegmentedItemClass, 'h-6 px-2.5')}>
+                        Public
+                      </SegmentedControlItem>
+                    </SegmentedControl>
                   </div>
                 )}
               </div>
@@ -355,22 +406,30 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
   )
 }
 
-function RecheckButton({ isChecking, onRecheck }: { isChecking: boolean; onRecheck: () => void }) {
+function RecheckButton({
+  isChecking,
+  onRecheck,
+}: {
+  isChecking: boolean
+  onRecheck: () => void
+}) {
   return (
     <Button
-      variant="ghost"
-      size="sm"
-      className="h-6 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+      aria-label="Recheck AWS credentials"
       onClick={onRecheck}
       disabled={isChecking}
+      className={sdkButtonClass('ghost', 'xs', 'h-6 gap-1 px-2 text-xs')}
     >
-      <RefreshCw size={10} className={isChecking ? 'animate-spin' : ''} />
+      <RefreshCw
+        className={cn('size-2.5', isChecking && 'animate-spin')}
+        aria-hidden="true"
+      />
       {isChecking ? 'Checking…' : 'Recheck'}
     </Button>
   )
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function FieldBox({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1">
       <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">

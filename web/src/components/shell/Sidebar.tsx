@@ -33,15 +33,11 @@ export function Sidebar() {
   const clusterId       = params.clusterId ?? activeClusterId
 
   return (
-    <aside
-      className="bg-card border-r border-border flex flex-col overflow-hidden"
-      style={{ width: 'var(--sidebar-w)', height: '100%', flexShrink: 0 }}
-    >
+    <aside className="flex h-full w-(--sidebar-w) shrink-0 flex-col overflow-hidden border-r border-border bg-card">
       {/* Logo mark — links to /welcome (add / switch / delete clusters) */}
       <Link
         to="/welcome"
-        className="no-underline border-b border-border flex items-center gap-2.5 px-3 flex-shrink-0 hover:bg-accent transition-colors"
-        style={{ height: 'var(--header-h)' }}
+        className="flex h-(--header-h) shrink-0 items-center gap-2.5 border-b border-border px-3 no-underline transition-colors hover:bg-accent"
         title="Manage clusters"
       >
         <div className="w-6 h-6 bg-amber-500 rounded flex items-center justify-center flex-shrink-0 font-semibold text-sm text-black font-mono">

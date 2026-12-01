@@ -11,3 +11,6 @@ minimumReleaseAgeExcludes = ["bun-types", "@types/bun"]
 # Most npm RATs execute via lifecycle scripts. Bun's trustedDependencies in
 # package.json still works for packages that legitimately need them.
 ignoreScripts = true
+
+[test]
+preload = ["./src/test/setup.ts"]

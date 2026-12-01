@@ -4,7 +4,10 @@ import { RouterProvider } from '@tanstack/react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { router } from './router'
 import { useAppStore } from './stores/appStore'
+import { initAgentBridge } from './lib/agent'
 import './index.css'
+
+initAgentBridge()
 
 const queryClient = new QueryClient()
 

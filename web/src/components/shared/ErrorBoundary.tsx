@@ -1,4 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { Button } from '@ui-sdk/react/button'
+import { sdkButtonClass } from '#/components/sdk/styles'
 
 interface Props {
   children: ReactNode
@@ -34,9 +36,9 @@ export class ErrorBoundary extends Component<Props, State> {
         <div className="p-6">
           <p className="text-sm text-destructive mb-1">Something went wrong</p>
           <p className="text-xs text-muted-foreground font-mono mb-3">{error.message}</p>
-          <button onClick={this.reset} className="text-sm underline text-muted-foreground hover:text-foreground">
+          <Button onClick={this.reset} className={sdkButtonClass('outline', 'sm')}>
             Try again
-          </button>
+          </Button>
         </div>
       )
     }

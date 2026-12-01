@@ -1,12 +1,19 @@
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '#/components/ui/dialog'
-import { Button } from '#/components/ui/button'
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from '@ui-sdk/react/alert-dialog'
+import { Button } from '@ui-sdk/react/button'
+import { AlertTriangle } from 'lucide-react'
+import {
+  sdkButtonClass,
+  sdkDialogBackdropClass,
+  sdkDialogContentClass,
+} from '#/components/sdk/styles'
+import { cn } from '#/lib/utils'
 
 interface ConfirmModalProps {
   open: boolean
@@ -15,6 +22,7 @@ interface ConfirmModalProps {
   confirmLabel?: string
   cancelLabel?: string
   destructive?: boolean
+  agentConfirmText?: string
   onConfirm: () => void
   onCancel: () => void
 }
@@ -26,26 +34,49 @@ export function ConfirmModal({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   destructive = false,
+  agentConfirmText,
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onCancel() }}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="outline" onClick={onCancel}>{cancelLabel}</Button>
+    <AlertDialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onCancel()
+      }}
+    >
+      <AlertDialogBackdrop className={sdkDialogBackdropClass} />
+      <AlertDialogContent className={cn(sdkDialogContentClass, 'max-w-md')}>
+        <div className="mb-4 flex items-start gap-2.5">
+          {destructive && (
+            <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-destructive/15 text-destructive">
+              <AlertTriangle className="size-4" aria-hidden="true" />
+            </div>
+          )}
+          <div className="min-w-0">
+            <AlertDialogTitle className="text-base font-semibold text-foreground">
+              {title}
+            </AlertDialogTitle>
+            <AlertDialogDescription className="mt-1 text-xs leading-relaxed text-muted-foreground">
+              {description}
+            </AlertDialogDescription>
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 border-t border-border pt-3">
+          <AlertDialogClose className={sdkButtonClass('outline', 'sm')}>
+            {cancelLabel}
+          </AlertDialogClose>
           <Button
-            variant={destructive ? 'destructive' : 'default'}
             onClick={onConfirm}
+            data-agent-confirm={
+              destructive ? (agentConfirmText ?? `${title}: ${description}`) : undefined
+            }
+            className={sdkButtonClass(destructive ? 'destructive' : 'primary', 'sm')}
           >
             {confirmLabel}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }

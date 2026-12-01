@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { X, ArrowUpCircle, Copy, Check, ExternalLink } from 'lucide-react'
-import { Button } from '#/components/ui/button'
+import { Button } from '@ui-sdk/react/button'
+import { toast } from '@ui-sdk/react/toast'
+import { ArrowUpCircle, Check, Copy, ExternalLink, X } from 'lucide-react'
 import { api } from '#/lib/api'
 import { queryKeys } from '#/lib/queryKeys'
 import { useCopyToClipboard } from '#/hooks/useCopyToClipboard'
+import { sdkButtonClass } from '#/components/sdk/styles'
 
 export function UpdateBanner() {
   const [dismissed, setDismissed] = useState(false)
@@ -24,19 +26,20 @@ export function UpdateBanner() {
   const installCmd = data.installCmd
 
   return (
-    <div className="border-b border-border bg-amber-50 dark:bg-amber-950/30 px-4 py-2.5 flex items-center gap-3 text-sm shrink-0">
-      <ArrowUpCircle className="size-4 text-amber-600 dark:text-amber-400 shrink-0" />
+    <div className="flex shrink-0 items-center gap-3 border-b border-border bg-amber-50 px-4 py-2.5 text-sm dark:bg-amber-950/30">
+      <ArrowUpCircle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
 
-      <span className="text-amber-900 dark:text-amber-200 font-medium">
+      <span className="font-medium text-amber-900 dark:text-amber-200">
         kpanel {data.latest} available
       </span>
-      <span className="text-amber-700 dark:text-amber-400 text-xs">
-        (you have {data.current})
-      </span>
+      <span className="text-xs text-amber-700 dark:text-amber-400">(you have {data.current})</span>
       {data.pending && data.pendingAt && (
-        <span className="text-amber-700 dark:text-amber-400 text-xs">
+        <span className="text-xs text-amber-700 dark:text-amber-400">
           · {data.pending} available{' '}
-          {new Date(data.pendingAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+          {new Date(data.pendingAt).toLocaleDateString(undefined, {
+            month: 'short',
+            day: 'numeric',
+          })}
         </span>
       )}
 
@@ -45,34 +48,48 @@ export function UpdateBanner() {
           href={data.latestReleaseURL}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-amber-700 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-200 flex items-center gap-1 text-xs underline underline-offset-2"
+          className="flex items-center gap-1 text-xs text-amber-700 underline underline-offset-2 hover:text-amber-900 dark:text-amber-400 dark:hover:text-amber-200"
         >
           Release notes
-          <ExternalLink className="size-3" />
+          <ExternalLink className="size-3" aria-hidden="true" />
         </a>
       )}
 
-      <div className="ml-auto flex items-center gap-2">
-        <code className="text-xs font-mono bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800">
+      <div className="ml-auto flex items-center gap-1.5">
+        <code className="rounded border border-amber-200 bg-amber-100 px-2 py-0.5 font-mono text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">
           {installCmd}
         </code>
         <Button
-          variant="ghost"
-          size="icon"
-          className="size-6 text-amber-700 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900"
-          onClick={() => copy(installCmd)}
+          aria-label="Copy install command"
           title="Copy install command"
+          onClick={async () => {
+            const ok = await copy(installCmd)
+            if (ok) toast.success('Install command copied')
+            else toast.error('Could not copy install command')
+          }}
+          className={sdkButtonClass(
+            'ghost',
+            'icon',
+            'size-6 text-amber-700 hover:bg-amber-100 hover:text-amber-900 dark:text-amber-400 dark:hover:bg-amber-900 dark:hover:text-amber-200',
+          )}
         >
-          {isCopied() ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+          {isCopied() ? (
+            <Check className="size-3.5" aria-hidden="true" />
+          ) : (
+            <Copy className="size-3.5" aria-hidden="true" />
+          )}
         </Button>
         <Button
-          variant="ghost"
-          size="icon"
-          className="size-6 text-amber-700 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900"
-          onClick={() => setDismissed(true)}
+          aria-label="Dismiss update banner"
           title="Dismiss"
+          onClick={() => setDismissed(true)}
+          className={sdkButtonClass(
+            'ghost',
+            'icon',
+            'size-6 text-amber-700 hover:bg-amber-100 hover:text-amber-900 dark:text-amber-400 dark:hover:bg-amber-900 dark:hover:text-amber-200',
+          )}
         >
-          <X className="size-3.5" />
+          <X className="size-3.5" aria-hidden="true" />
         </Button>
       </div>
     </div>

@@ -170,6 +170,17 @@ const groupRoute = createRoute({
   component: GroupLayout,
 })
 
+const groupIndexRoute = createRoute({
+  getParentRoute: () => groupRoute,
+  path: '/',
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: '/clusters/$clusterId/consumer-groups/$groupId/offsets',
+      params: { clusterId: params.clusterId, groupId: params.groupId },
+    })
+  },
+})
+
 const groupMembersRoute = createRoute({
   getParentRoute: () => groupRoute,
   path: '/members',
@@ -252,6 +263,7 @@ const routeTree = rootRoute.addChildren([
       ]),
       groupsRoute,
       groupRoute.addChildren([
+        groupIndexRoute,
         groupMembersRoute,
         groupOffsetsRoute,
         groupLagRoute,
