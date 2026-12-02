@@ -1,4 +1,4 @@
-import type { LagSnapshot } from '../../types/consumer'
+import type { LagSnapshot } from '#/types/consumer'
 
 const NOW_WINDOW_MS = 30_000
 const MAX_NOW_WINDOW_MS = 5 * 60_000

@@ -2,24 +2,21 @@ import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
 import { toast } from '@ui-sdk/react/toast'
-import { ArrowRight, Pencil, Plus, Server, Trash2 } from 'lucide-react'
-import { useClusters } from '../hooks/useCluster'
-import { useDeleteCluster } from '../hooks/useClusterConnection'
-import { useAppStore } from '../stores/appStore'
-import { ConfirmModal } from '../components/shared/ConfirmModal'
-import { StatusBadge } from '../components/shared/StatusBadge'
-import { ClusterForm } from '../components/clusters/ClusterForm'
-import { AWSContextCard } from '../components/clusters/AWSContextCard'
+import { Plus, Server } from 'lucide-react'
+import { useClusters } from '#/hooks/useCluster'
+import { useAppStore } from '#/stores/appStore'
+import { ConfirmModal } from '#/components/shared/ConfirmModal'
+import { ClusterForm } from '#/components/clusters/ClusterForm'
+import { AWSContextCard } from '#/components/clusters/AWSContextCard'
+import { SavedClusterRow, useDeleteClusterWithToast } from '#/components/clusters/SavedClusterRow'
 import { Skeleton } from '#/components/ui/skeleton'
 import { sdkButtonClass } from '#/components/sdk/styles'
-import { clusterColorStyles, normalizeClusterColor } from '../lib/clusterColors'
-import { cn } from '../lib/utils'
-import type { Cluster } from '../types/cluster'
+import type { Cluster } from '#/types/cluster'
 
 export function WelcomePage() {
   const navigate = useNavigate()
   const { data: clusters, isLoading, error } = useClusters()
-  const { mutate: deleteCluster } = useDeleteCluster()
+  const deleteCluster = useDeleteClusterWithToast()
   const setActive = useAppStore((s) => s.setActiveCluster)
   const [showForm, setShowForm] = useState(false)
   const [confirmDelete, setConfirm] = useState<Cluster | null>(null)
@@ -29,10 +26,14 @@ export function WelcomePage() {
     navigate({ to: '/clusters/$clusterId', params: { clusterId: id } })
   }
 
+  function editCluster(id: string) {
+    setActive(id)
+    navigate({ to: '/clusters/$clusterId/settings', params: { clusterId: id } })
+  }
+
   return (
     <div className="flex min-h-screen items-start justify-center bg-background px-5 pt-16 pb-12">
       <div className="w-full max-w-lg">
-        {/* Wordmark */}
         <div className="mb-10 text-center">
           <div className="mb-3.5 inline-flex size-12 items-center justify-center rounded-xl bg-amber-500 font-mono text-2xl font-semibold text-black shadow-xs">
             k
@@ -43,7 +44,6 @@ export function WelcomePage() {
           </p>
         </div>
 
-        {/* Main Card */}
         <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
           {!showForm && (
             <>
@@ -64,18 +64,12 @@ export function WelcomePage() {
                   </div>
                   <div className="divide-y divide-border">
                     {clusters.map((c) => (
-                      <WelcomeClusterRow
+                      <SavedClusterRow
                         key={c.id}
                         cluster={c}
-                        connectTo={connectTo}
-                        editCluster={(id) => {
-                          setActive(id)
-                          navigate({
-                            to: '/clusters/$clusterId/settings',
-                            params: { clusterId: id },
-                          })
-                        }}
-                        deleteCluster={setConfirm}
+                        onConnect={connectTo}
+                        onEdit={editCluster}
+                        onDelete={setConfirm}
                       />
                     ))}
                   </div>
@@ -122,7 +116,6 @@ export function WelcomePage() {
           )}
         </div>
 
-        {/* Optional AWS discovery helper */}
         <div className="mt-3">
           <AWSContextCard />
         </div>
@@ -139,86 +132,11 @@ export function WelcomePage() {
         confirmLabel="Delete cluster"
         destructive
         onConfirm={() => {
-          if (confirmDelete) {
-            const target = confirmDelete
-            deleteCluster(target.id, {
-              onSuccess: () => {
-                toast.success('Cluster removed', { description: target.name })
-              },
-              onError: (err) => {
-                toast.error('Failed to remove cluster', {
-                  description: (err as Error).message,
-                })
-              },
-            })
-          }
+          if (confirmDelete) deleteCluster(confirmDelete)
           setConfirm(null)
         }}
         onCancel={() => setConfirm(null)}
       />
-    </div>
-  )
-}
-
-function WelcomeClusterRow({
-  cluster,
-  connectTo,
-  editCluster,
-  deleteCluster,
-}: {
-  cluster: Cluster
-  connectTo: (id: string) => void
-  editCluster: (id: string) => void
-  deleteCluster: (cluster: Cluster) => void
-}) {
-  const color = normalizeClusterColor(cluster.color)
-
-  return (
-    <div className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/35">
-      {color !== 'none' && (
-        <div className={cn('size-2 shrink-0 rounded-full', clusterColorStyles[color].dot)} />
-      )}
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-sm font-medium text-foreground">{cluster.name}</span>
-          {cluster.platform === 'aws' && <StatusBadge variant="msk" label="MSK" />}
-        </div>
-        <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
-          {cluster.brokers.join(', ')}
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <Button
-          aria-label={`Connect to ${cluster.name}`}
-          onClick={() => connectTo(cluster.id)}
-          className={sdkButtonClass(
-            'outline',
-            'xs',
-            'border-amber-500/35 bg-amber-500/8 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300',
-          )}
-        >
-          Connect
-          <ArrowRight className="size-3" aria-hidden="true" />
-        </Button>
-        <Button
-          aria-label={`Edit ${cluster.name}`}
-          onClick={() => editCluster(cluster.id)}
-          className={sdkButtonClass('ghost', 'xs', 'size-7 p-0')}
-        >
-          <Pencil className="size-3.5" aria-hidden="true" />
-        </Button>
-        <Button
-          aria-label={`Delete ${cluster.name}`}
-          onClick={() => deleteCluster(cluster)}
-          className={sdkButtonClass(
-            'ghost',
-            'xs',
-            'size-7 p-0 text-muted-foreground hover:text-destructive',
-          )}
-        >
-          <Trash2 className="size-3.5" aria-hidden="true" />
-        </Button>
-      </div>
     </div>
   )
 }

@@ -1,27 +1,9 @@
 import { useMemo, useState } from 'react'
 import { Button } from '@ui-sdk/react/button'
 import { Checkbox, CheckboxIndicator } from '@ui-sdk/react/checkbox'
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@ui-sdk/react/dialog'
-import {
-  Field,
-  FieldDescription,
-  FieldLabel,
-} from '@ui-sdk/react/field'
+import { Dialog, DialogBackdrop, DialogClose, DialogContent } from '@ui-sdk/react/dialog'
+import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
-import {
-  NumberInput,
-  NumberInputControl,
-  NumberInputDecrement,
-  NumberInputGroup,
-  NumberInputIncrement,
-} from '@ui-sdk/react/number-input'
 import {
   SegmentedControl,
   SegmentedControlIndicator,
@@ -36,28 +18,17 @@ import {
   SelectValue,
 } from '@ui-sdk/react/select'
 import { toast } from '@ui-sdk/react/toast'
-import {
-  AlertTriangle,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  LoaderCircle,
-  Minus,
-  Plus,
-  X,
-} from 'lucide-react'
-import {
-  useConsumerGroup,
-  useResetOffsets,
-} from '../../hooks/useConsumerGroups'
-import { formatNumber } from '../../lib/utils'
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, LoaderCircle } from 'lucide-react'
+import { DialogHeader } from '#/components/shared/DialogHeader'
+import { NumberStepper } from '#/components/shared/NumberStepper'
+import { useConsumerGroup, useResetOffsets } from '#/hooks/useConsumerGroups'
 import type {
   GroupDetail,
   GroupOffset,
   ResetOffsetsDiff,
   ResetOffsetsRequest,
   ResetOffsetsResult,
-} from '../../types/consumer'
+} from '#/types/consumer'
 import {
   Table,
   TableBody,
@@ -79,7 +50,7 @@ import {
   sdkSelectTriggerClass,
   sdkStandaloneInputClass,
 } from '#/components/sdk/styles'
-import { cn } from '#/lib/utils'
+import { cn, formatNumber, pluralize } from '#/lib/utils'
 
 interface ResetOffsetsModalProps {
   open: boolean
@@ -98,6 +69,186 @@ const STRATEGIES: { value: Strategy; label: string }[] = [
   { value: 'offset', label: 'Exact offset' },
 ]
 
+const labelClass = 'text-xs font-medium text-foreground'
+
+/** Formats epoch milliseconds for an `<input type="datetime-local">` in local time. */
+function toDatetimeLocal(ms: number): string {
+  const date = new Date(ms)
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+}
+
+function ErrorText({ message }: { message: string | null | undefined }) {
+  if (!message) return null
+  return (
+    <p role="alert" className="text-xs text-destructive">
+      {message}
+    </p>
+  )
+}
+
+function ActiveMembersWarning({
+  count,
+  force,
+  onForceChange,
+}: {
+  count: number
+  force: boolean
+  onForceChange: (force: boolean) => void
+}) {
+  return (
+    <div className="mb-4 rounded-lg border border-destructive/35 bg-destructive/10 p-3 text-xs text-destructive">
+      <div className="flex items-center gap-1.5 font-semibold">
+        <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+        {count} active {pluralize(count, 'member')} — stop consumers first
+      </div>
+      <p className="mt-1 leading-relaxed text-destructive/85">
+        Running consumers can re-commit their own offsets within seconds and overwrite this reset.
+      </p>
+      <Field className="mt-2.5 flex flex-row items-center gap-2 text-foreground">
+        <Checkbox
+          checked={force}
+          onCheckedChange={(checked) => onForceChange(checked === true)}
+          className={sdkCheckboxClass}
+        >
+          <CheckboxIndicator>
+            <Check className="size-3" aria-hidden="true" />
+          </CheckboxIndicator>
+        </Checkbox>
+        <FieldLabel className="cursor-pointer text-xs font-medium text-foreground select-none">
+          Allow reset with active members
+        </FieldLabel>
+      </Field>
+    </div>
+  )
+}
+
+/** Paired date picker and epoch-ms input that keep each other in sync. */
+function TimestampInputs({
+  timestampMs,
+  onTimestampChange,
+}: {
+  timestampMs: string
+  onTimestampChange: (ms: string) => void
+}) {
+  const [datetimeLocal, setDatetimeLocal] = useState(() =>
+    timestampMs && !Number.isNaN(Number(timestampMs)) ? toDatetimeLocal(Number(timestampMs)) : '',
+  )
+
+  return (
+    <div className="flex flex-col gap-3">
+      <Field className="flex flex-col gap-1.5">
+        <FieldLabel className={labelClass}>Date and time</FieldLabel>
+        <Input
+          type="datetime-local"
+          value={datetimeLocal}
+          onValueChange={(value) => {
+            setDatetimeLocal(value)
+            onTimestampChange(value ? String(new Date(value).getTime()) : '')
+          }}
+          className={sdkStandaloneInputClass}
+        />
+      </Field>
+
+      <Field className="flex flex-col gap-1.5">
+        <FieldLabel className={labelClass}>Unix timestamp (ms)</FieldLabel>
+        <Input
+          type="number"
+          value={timestampMs}
+          onValueChange={(value) => {
+            onTimestampChange(value)
+            const valid = value && !Number.isNaN(Number(value))
+            setDatetimeLocal(valid ? toDatetimeLocal(Number(value)) : '')
+          }}
+          placeholder="e.g. 1700000000000"
+          className={cn(sdkStandaloneInputClass, 'font-mono')}
+        />
+        <FieldDescription className="text-xs text-muted-foreground">
+          Auto-synced with the date and time field above.
+        </FieldDescription>
+      </Field>
+    </div>
+  )
+}
+
+function ExactOffsetInputs({
+  offset,
+  onOffsetChange,
+  topic,
+  offsets,
+}: {
+  offset: number | null
+  onOffsetChange: (offset: number | null) => void
+  topic: string | null
+  offsets: GroupOffset[]
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <Field className="flex flex-col gap-1.5">
+        <FieldLabel className={labelClass}>Exact offset</FieldLabel>
+        <NumberStepper
+          noun="offset"
+          min={0}
+          value={offset}
+          onValueChange={onOffsetChange}
+          placeholder="e.g. 12345"
+          variant="wide"
+        />
+        <FieldDescription className="text-xs text-muted-foreground">
+          Applied to every partition of the selected topic. Use Timestamp to seek partitions to a
+          shared point in time.
+        </FieldDescription>
+      </Field>
+
+      <OffsetExceedsLogEndWarning offsets={offsets} topic={topic ?? ''} exactOffset={offset} />
+      <OffsetReferenceTable offsets={offsets} topic={topic ?? ''} />
+    </div>
+  )
+}
+
+function PreviewSummary({ preview, topic }: { preview: ResetOffsetsResult; topic: string | null }) {
+  return (
+    <>
+      {preview.active_members > 0 && (
+        <div className="rounded-lg border border-amber-600/35 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+          {preview.active_members} active {pluralize(preview.active_members, 'member')} — running
+          consumers may overwrite this reset within seconds.
+        </div>
+      )}
+
+      {preview.diff.length === 0 ? (
+        <div className="rounded-lg border border-border bg-muted/50 px-3.5 py-3 text-xs text-muted-foreground">
+          All partitions are already at the requested position — no change needed.
+        </div>
+      ) : (
+        <>
+          <p className="text-xs text-muted-foreground">
+            {preview.diff.length} {pluralize(preview.diff.length, 'partition')} will change on{' '}
+            <span className="font-mono text-foreground">{topic}</span>:
+          </p>
+          <DiffTable diff={preview.diff} />
+        </>
+      )}
+    </>
+  )
+}
+
+function DoneMessage() {
+  return (
+    <div className="flex flex-col items-center py-4 text-center">
+      <CheckCircle2 className="mb-2 size-8 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+      <p className="text-sm font-semibold text-foreground">Offsets reset successfully</p>
+      <p className="mt-1 mb-4 text-xs text-muted-foreground">
+        Consumers will resume reading from the updated offsets.
+      </p>
+      <DialogClose className={sdkButtonClass('primary', 'sm')}>Done</DialogClose>
+    </div>
+  )
+}
+
+function PendingSpinner() {
+  return <LoaderCircle data-show="pending" className="size-3.5 animate-spin" aria-hidden="true" />
+}
+
 export interface ResetOffsetsDialogViewProps {
   open: boolean
   groupId: string
@@ -109,6 +260,10 @@ export interface ResetOffsetsDialogViewProps {
   onClose: () => void
 }
 
+/**
+ * Three steps: pick a topic and strategy, preview the per-partition diff (a dry run),
+ * then apply. Closing the dialog clears everything.
+ */
 export function ResetOffsetsDialogView({
   open,
   groupId,
@@ -123,23 +278,24 @@ export function ResetOffsetsDialogView({
   const [topic, setTopic] = useState<string | null>(null)
   const [strategy, setStrategy] = useState<Strategy>('latest')
   const [timestampMs, setTimestampMs] = useState('')
-  const [datetimeLocal, setDatetimeLocal] = useState('')
   const [exactOffset, setExactOffset] = useState<number | null>(null)
   const [force, setForce] = useState(false)
   const [preview, setPreview] = useState<ResetOffsetsResult | null>(null)
   const [localError, setLocalError] = useState<string | null>(null)
 
+  const offsets = group?.offsets ?? []
   const topics = useMemo(
-    () =>
-      Array.from(new Set((group?.offsets ?? []).map((o) => o.topic))).sort(),
+    () => Array.from(new Set((group?.offsets ?? []).map((o) => o.topic))).sort(),
     [group],
   )
   const activeMembers = group?.members.length ?? 0
+  const errorMessage = localError ?? error?.message
 
   const missingStrategyInput =
-    (strategy === 'timestamp' &&
-      (!timestampMs.trim() || Number.isNaN(Number(timestampMs)))) ||
+    (strategy === 'timestamp' && (!timestampMs.trim() || Number.isNaN(Number(timestampMs)))) ||
     (strategy === 'offset' && (exactOffset === null || exactOffset < 0))
+  const canPreview =
+    !isPending && topic !== null && !missingStrategyInput && (activeMembers === 0 || force)
 
   function backToConfigure() {
     setStep('configure')
@@ -148,59 +304,44 @@ export function ResetOffsetsDialogView({
     onResetMutation?.()
   }
 
-  function resetAll() {
-    setStep('configure')
+  function close() {
+    backToConfigure()
     setTopic(null)
     setStrategy('latest')
     setTimestampMs('')
-    setDatetimeLocal('')
     setExactOffset(null)
     setForce(false)
-    setPreview(null)
-    setLocalError(null)
-    onResetMutation?.()
-  }
-
-  function handleClose() {
-    resetAll()
     onClose()
   }
 
-  function buildBody(dryRun: boolean): ResetOffsetsRequest {
+  function requestBody(dryRun: boolean): ResetOffsetsRequest {
     return {
       scope: 'topic',
       strategy,
       dry_run: dryRun,
       force,
       ...(topic ? { topic } : {}),
-      ...(strategy === 'timestamp' && timestampMs
-        ? { timestamp_ms: Number(timestampMs) }
-        : {}),
-      ...(strategy === 'offset' && exactOffset !== null
-        ? { offset: exactOffset }
-        : {}),
+      ...(strategy === 'timestamp' && timestampMs ? { timestamp_ms: Number(timestampMs) } : {}),
+      ...(strategy === 'offset' && exactOffset !== null ? { offset: exactOffset } : {}),
     }
   }
 
-  async function handlePreview() {
+  async function showPreview() {
     setLocalError(null)
     try {
-      const result = await onSubmitReset(buildBody(true))
-      setPreview(result)
+      setPreview(await onSubmitReset(requestBody(true)))
       setStep('preview')
     } catch (err) {
       setLocalError((err as Error).message)
     }
   }
 
-  async function handleApply() {
+  async function applyReset() {
     setLocalError(null)
     try {
-      await onSubmitReset(buildBody(false))
+      await onSubmitReset(requestBody(false))
       setStep('done')
-      toast.success('Offsets reset', {
-        description: `${groupId} updated on ${topic}`,
-      })
+      toast.success('Offsets reset', { description: `${groupId} updated on ${topic}` })
     } catch (err) {
       setLocalError((err as Error).message)
     }
@@ -210,332 +351,122 @@ export function ResetOffsetsDialogView({
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen) handleClose()
+        if (!nextOpen) close()
       }}
     >
       <DialogBackdrop className={sdkDialogBackdropClass} />
       <DialogContent className={sdkDialogContentClass}>
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div>
-            <DialogTitle className="text-base font-semibold text-foreground">
+        <DialogHeader
+          title={
+            <>
               Reset Offsets — <span className="font-mono">{groupId}</span>
-            </DialogTitle>
-            <DialogDescription className="mt-1 text-xs text-muted-foreground">
-              Moves committed offsets so consumers resume from the new position.
-            </DialogDescription>
-          </div>
-          <DialogClose
-            aria-label="Close reset offsets dialog"
-            className={sdkButtonClass('ghost', 'xs', 'size-7 p-0')}
-          >
-            <X className="size-4" aria-hidden="true" />
-          </DialogClose>
-        </div>
-
-        {activeMembers > 0 && step === 'configure' && (
-          <div className="mb-4 rounded-lg border border-destructive/35 bg-destructive/10 p-3 text-xs text-destructive">
-            <div className="flex items-center gap-1.5 font-semibold">
-              <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-              {activeMembers} active member{activeMembers === 1 ? '' : 's'} —
-              stop consumers first
-            </div>
-            <p className="mt-1 leading-relaxed text-destructive/85">
-              Running consumers can re-commit their own offsets within seconds
-              and overwrite this reset.
-            </p>
-            <Field className="mt-2.5 flex flex-row items-center gap-2 text-foreground">
-              <Checkbox
-                checked={force}
-                onCheckedChange={(checked) => setForce(checked === true)}
-                className={sdkCheckboxClass}
-              >
-                <CheckboxIndicator>
-                  <Check className="size-3" aria-hidden="true" />
-                </CheckboxIndicator>
-              </Checkbox>
-              <FieldLabel className="cursor-pointer text-xs font-medium text-foreground select-none">
-                Allow reset with active members
-              </FieldLabel>
-            </Field>
-          </div>
-        )}
+            </>
+          }
+          description="Moves committed offsets so consumers resume from the new position."
+          closeLabel="Close reset offsets dialog"
+        />
 
         {step === 'configure' && (
-          <div className="flex flex-col gap-4">
-            <Field className="flex flex-col gap-1.5">
-              <FieldLabel className="text-xs font-medium text-foreground">
-                Target topic
-              </FieldLabel>
-              <Select
-                items={topics}
-                value={topic}
-                onValueChange={setTopic}
-                placeholder="Select topic…"
-              >
-                <SelectTrigger
-                  className={cn(
-                    sdkSelectTriggerClass,
-                    'h-9 w-full font-mono text-xs',
-                  )}
+          <>
+            {activeMembers > 0 && (
+              <ActiveMembersWarning count={activeMembers} force={force} onForceChange={setForce} />
+            )}
+            <div className="flex flex-col gap-4">
+              <Field className="flex flex-col gap-1.5">
+                <FieldLabel className={labelClass}>Target topic</FieldLabel>
+                <Select items={topics} value={topic} onValueChange={setTopic} placeholder="Select topic…">
+                  <SelectTrigger className={cn(sdkSelectTriggerClass, 'h-9 w-full font-mono text-xs')}>
+                    <SelectValue />
+                    <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  </SelectTrigger>
+                  <SelectContent sideOffset={4} className={sdkSelectContentClass}>
+                    {topics.map((t) => (
+                      <SelectItem key={t} value={t} className={cn(sdkSelectItemClass, 'font-mono')}>
+                        <span className="truncate">{t}</span>
+                        <SelectItemIndicator>
+                          <Check className="size-3.5" aria-hidden="true" />
+                        </SelectItemIndicator>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+
+              <Field className="flex flex-col gap-1.5">
+                <FieldLabel className={labelClass}>Reset strategy</FieldLabel>
+                <SegmentedControl
+                  value={strategy}
+                  onValueChange={(next) => {
+                    if (next) setStrategy(next as Strategy)
+                  }}
+                  className={cn(sdkSegmentedClass, 'w-full justify-between')}
                 >
-                  <SelectValue />
-                  <ChevronDown
-                    className="size-3.5 shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                </SelectTrigger>
-                <SelectContent sideOffset={4} className={sdkSelectContentClass}>
-                  {topics.map((t) => (
-                    <SelectItem
-                      key={t}
-                      value={t}
-                      className={cn(sdkSelectItemClass, 'font-mono')}
+                  <SegmentedControlIndicator className={sdkSegmentedIndicatorClass} />
+                  {STRATEGIES.map((s) => (
+                    <SegmentedControlItem
+                      key={s.value}
+                      value={s.value}
+                      className={cn(sdkSegmentedItemClass, 'flex-1 justify-center')}
                     >
-                      <span className="truncate">{t}</span>
-                      <SelectItemIndicator>
-                        <Check className="size-3.5" aria-hidden="true" />
-                      </SelectItemIndicator>
-                    </SelectItem>
+                      {s.label}
+                    </SegmentedControlItem>
                   ))}
-                </SelectContent>
-              </Select>
-            </Field>
+                </SegmentedControl>
+              </Field>
 
-            <Field className="flex flex-col gap-1.5">
-              <FieldLabel className="text-xs font-medium text-foreground">
-                Reset strategy
-              </FieldLabel>
-              <SegmentedControl
-                value={strategy}
-                onValueChange={(next) => {
-                  if (next) setStrategy(next as Strategy)
-                }}
-                className={cn(sdkSegmentedClass, 'w-full justify-between')}
-              >
-                <SegmentedControlIndicator
-                  className={sdkSegmentedIndicatorClass}
+              {strategy === 'timestamp' && (
+                <TimestampInputs timestampMs={timestampMs} onTimestampChange={setTimestampMs} />
+              )}
+              {strategy === 'offset' && (
+                <ExactOffsetInputs
+                  offset={exactOffset}
+                  onOffsetChange={setExactOffset}
+                  topic={topic}
+                  offsets={offsets}
                 />
-                {STRATEGIES.map((s) => (
-                  <SegmentedControlItem
-                    key={s.value}
-                    value={s.value}
-                    className={cn(
-                      sdkSegmentedItemClass,
-                      'flex-1 justify-center',
-                    )}
-                  >
-                    {s.label}
-                  </SegmentedControlItem>
-                ))}
-              </SegmentedControl>
-            </Field>
+              )}
 
-            {strategy === 'timestamp' && (
-              <div className="flex flex-col gap-3">
-                <Field className="flex flex-col gap-1.5">
-                  <FieldLabel className="text-xs font-medium text-foreground">
-                    Date and time
-                  </FieldLabel>
-                  <Input
-                    type="datetime-local"
-                    value={datetimeLocal}
-                    onValueChange={(val) => {
-                      setDatetimeLocal(val)
-                      setTimestampMs(
-                        val ? String(new Date(val).getTime()) : '',
-                      )
-                    }}
-                    className={sdkStandaloneInputClass}
-                  />
-                </Field>
+              <ErrorText message={errorMessage} />
 
-                <Field className="flex flex-col gap-1.5">
-                  <FieldLabel className="text-xs font-medium text-foreground">
-                    Unix timestamp (ms)
-                  </FieldLabel>
-                  <Input
-                    type="number"
-                    value={timestampMs}
-                    onValueChange={(val) => {
-                      setTimestampMs(val)
-                      if (val && !Number.isNaN(Number(val))) {
-                        const d = new Date(Number(val))
-                        const local = new Date(
-                          d.getTime() - d.getTimezoneOffset() * 60_000,
-                        )
-                          .toISOString()
-                          .slice(0, 16)
-                        setDatetimeLocal(local)
-                      } else {
-                        setDatetimeLocal('')
-                      }
-                    }}
-                    placeholder="e.g. 1700000000000"
-                    className={cn(sdkStandaloneInputClass, 'font-mono')}
-                  />
-                  <FieldDescription className="text-xs text-muted-foreground">
-                    Auto-synced with the date and time field above.
-                  </FieldDescription>
-                </Field>
+              <div className="flex justify-end gap-2 border-t border-border pt-3">
+                <DialogClose className={sdkButtonClass('ghost', 'sm')}>Cancel reset</DialogClose>
+                <Button
+                  onClick={showPreview}
+                  disabled={!canPreview}
+                  className={sdkButtonClass('primary', 'sm')}
+                >
+                  <PendingSpinner />
+                  Preview offset changes
+                </Button>
               </div>
-            )}
-
-            {strategy === 'offset' && (
-              <div className="flex flex-col gap-3">
-                <Field className="flex flex-col gap-1.5">
-                  <FieldLabel className="text-xs font-medium text-foreground">
-                    Exact offset
-                  </FieldLabel>
-                  <NumberInput
-                    min={0}
-                    step={1}
-                    value={exactOffset}
-                    onValueChange={setExactOffset}
-                  >
-                    <NumberInputGroup className="flex h-9 items-center overflow-hidden rounded-md border border-border bg-background focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20">
-                      <NumberInputDecrement
-                        aria-label="Decrease offset"
-                        className="inline-flex h-full w-9 items-center justify-center border-r border-border text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-                      >
-                        <Minus className="size-3.5" aria-hidden="true" />
-                      </NumberInputDecrement>
-                      <NumberInputControl
-                        placeholder="e.g. 12345"
-                        className="h-full min-w-0 flex-1 bg-transparent px-3 font-mono text-sm text-foreground outline-none"
-                      />
-                      <NumberInputIncrement
-                        aria-label="Increase offset"
-                        className="inline-flex h-full w-9 items-center justify-center border-l border-border text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-                      >
-                        <Plus className="size-3.5" aria-hidden="true" />
-                      </NumberInputIncrement>
-                    </NumberInputGroup>
-                  </NumberInput>
-                  <FieldDescription className="text-xs text-muted-foreground">
-                    Applied to every partition of the selected topic. Use
-                    Timestamp to seek partitions to a shared point in time.
-                  </FieldDescription>
-                </Field>
-
-                <OffsetExceedsLogEndWarning
-                  offsets={group?.offsets ?? []}
-                  topic={topic ?? ''}
-                  exactOffset={exactOffset}
-                />
-                <OffsetReferenceTable
-                  offsets={group?.offsets ?? []}
-                  topic={topic ?? ''}
-                />
-              </div>
-            )}
-
-            {(localError || error) && (
-              <p role="alert" className="text-xs text-destructive">
-                {localError ?? error?.message}
-              </p>
-            )}
-
-            <div className="flex justify-end gap-2 border-t border-border pt-3">
-              <DialogClose className={sdkButtonClass('ghost', 'sm')}>
-                Cancel reset
-              </DialogClose>
-              <Button
-                onClick={handlePreview}
-                disabled={
-                  isPending ||
-                  !topic ||
-                  missingStrategyInput ||
-                  (activeMembers > 0 && !force)
-                }
-                className={sdkButtonClass('primary', 'sm')}
-              >
-                <LoaderCircle
-                  data-show="pending"
-                  className="size-3.5 animate-spin"
-                  aria-hidden="true"
-                />
-                Preview offset changes
-              </Button>
             </div>
-          </div>
+          </>
         )}
 
         {step === 'preview' && preview && (
           <div className="flex flex-col gap-3">
-            {preview.active_members > 0 && (
-              <div className="rounded-lg border border-amber-600/35 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                {preview.active_members} active member
-                {preview.active_members === 1 ? '' : 's'} — running consumers
-                may overwrite this reset within seconds.
-              </div>
-            )}
-
-            {preview.diff.length === 0 ? (
-              <div className="rounded-lg border border-border bg-muted/50 px-3.5 py-3 text-xs text-muted-foreground">
-                All partitions are already at the requested position — no change
-                needed.
-              </div>
-            ) : (
-              <>
-                <p className="text-xs text-muted-foreground">
-                  {preview.diff.length} partition
-                  {preview.diff.length === 1 ? '' : 's'} will change on{' '}
-                  <span className="font-mono text-foreground">{topic}</span>:
-                </p>
-                <DiffTable diff={preview.diff} />
-              </>
-            )}
-
-            {(localError || error) && (
-              <p role="alert" className="text-xs text-destructive">
-                {localError ?? error?.message}
-              </p>
-            )}
-
+            <PreviewSummary preview={preview} topic={topic} />
+            <ErrorText message={errorMessage} />
             <div className="flex justify-end gap-2 border-t border-border pt-3">
-              <Button
-                onClick={backToConfigure}
-                className={sdkButtonClass('ghost', 'sm')}
-              >
+              <Button onClick={backToConfigure} className={sdkButtonClass('ghost', 'sm')}>
                 Back to configuration
               </Button>
               {preview.diff.length > 0 && (
                 <Button
-                  onClick={handleApply}
+                  onClick={applyReset}
                   disabled={isPending}
                   data-agent-confirm={`Resets committed offsets for consumer group ${groupId} on topic ${topic ?? 'selected topic'}`}
                   className={sdkButtonClass('destructive', 'sm')}
                 >
-                  <LoaderCircle
-                    data-show="pending"
-                    className="size-3.5 animate-spin"
-                    aria-hidden="true"
-                  />
-                  Apply reset to {preview.diff.length} partition
-                  {preview.diff.length === 1 ? '' : 's'}
+                  <PendingSpinner />
+                  Apply reset to {preview.diff.length} {pluralize(preview.diff.length, 'partition')}
                 </Button>
               )}
             </div>
           </div>
         )}
 
-        {step === 'done' && (
-          <div className="flex flex-col items-center py-4 text-center">
-            <CheckCircle2
-              className="mb-2 size-8 text-emerald-700 dark:text-emerald-400"
-              aria-hidden="true"
-            />
-            <p className="text-sm font-semibold text-foreground">
-              Offsets reset successfully
-            </p>
-            <p className="mt-1 mb-4 text-xs text-muted-foreground">
-              Consumers will resume reading from the updated offsets.
-            </p>
-            <DialogClose className={sdkButtonClass('primary', 'sm')}>
-              Done
-            </DialogClose>
-          </div>
-        )}
+        {step === 'done' && <DoneMessage />}
       </DialogContent>
     </Dialog>
   )

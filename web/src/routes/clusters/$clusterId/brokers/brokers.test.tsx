@@ -1,9 +1,9 @@
-import { createTestRouter } from '../../../../test/dom'
+import { createTestRouter } from '#/test/dom'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { cleanup, render, screen } from '@testing-library/react'
 import { createAgent } from '@ui-sdk/react/agent'
 import { BrokersView } from './index'
-import type { Broker } from '../../../../types/broker'
+import type { Broker } from '#/types/broker'
 
 afterEach(() => {
   cleanup()

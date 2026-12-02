@@ -12,7 +12,7 @@ import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
 import { toast } from '@ui-sdk/react/toast'
 import { AlertTriangle, LoaderCircle } from 'lucide-react'
-import { useDeleteTopic } from '../../hooks/useTopics'
+import { useDeleteTopic } from '#/hooks/useTopics'
 import {
   sdkButtonClass,
   sdkDialogBackdropClass,

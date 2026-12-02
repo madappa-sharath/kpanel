@@ -1,7 +1,7 @@
 // Screen-8c: Consumer Group Lag history chart
 
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts'
-import { formatNumber } from '../../lib/utils'
+import { formatNumber } from '#/lib/utils'
 import type { ChartRow } from './lagStats'
 import { fmtCount } from './lagStats'
 import {

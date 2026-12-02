@@ -276,15 +276,19 @@ className="text-emerald-600 dark:text-emerald-400"   // ok / connected / allow
 
 ### UI primitives (`web/src/components/sdk/` & `web/src/components/ui/`)
 - Interactive controls: imported directly from per-component `@ui-sdk/react/<primitive>` entries and styled with `web/src/components/sdk/styles.ts`.
-- Presentational HTML/CSS primitives (`web/src/components/ui/`): `alert`, `badge`, `skeleton`, `table` (zero external dependencies).
+- Presentational HTML/CSS primitives (`web/src/components/ui/`): `alert`, `badge`, `error-banner`, `pill`, `section-title`, `skeleton`, `table` (zero external dependencies).
 
 ### Shared components (`web/src/components/shared/`)
 | Component | Purpose |
 |---|---|
 | `DataTable` | Generic table wrapper using `ui/table` + `@ui-sdk/react/button` sort triggers |
 | `StatusBadge` | `ok` / `warn` / `error` / `neutral` / `msk` variants using `ui/badge` |
-| `PageHeader` | Page title + description |
+| `Page` / `PageHeader` | Page container; page title + summary + actions |
 | `EmptyState` | Icon + title + description placeholder |
+| `SearchField` / `FilterTabs` / `OptionSelect` / `SwitchField` | List toolbar controls |
+| `StatGrid` / `StatCard` / `TableSkeleton` / `ListPagination` | List page summary cards, loading rows, paging |
+| `DetailHeader` / `FactsBar` | Topic and consumer group detail headers |
+| `QuickDrawer` / `RowActions` / `DialogHeader` | Preview drawers, row action menus, dialog title rows |
 | `ConfirmModal` | Destructive action confirmation using `@ui-sdk/react/alert-dialog` + `data-agent-confirm` |
 | `WriteModeControl` | Read-only / write-mode popover toggle using `@ui-sdk/react/popover` + `Switch` |
 | `ErrorBoundary` | React class error boundary with Tailwind fallback UI |

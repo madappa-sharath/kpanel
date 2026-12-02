@@ -4,7 +4,7 @@ import type {
   AclPatternType,
   AclPermission,
   AclResourceType,
-} from '../types/acl'
+} from '#/types/acl'
 
 export const RESOURCE_TYPES: { value: AclResourceType; label: string }[] = [
   { value: 'topic', label: 'Topic' },
@@ -93,6 +93,16 @@ export function consumerBindings(p: ConsumerPreset): AclBinding[] {
 
 export function bindingKey(b: AclBinding): string {
   return [b.principal, b.permission, b.operation, b.resource_type, b.pattern_type, b.resource_name, b.host].join('|')
+}
+
+/** One-line English summary, e.g. `Allow User:alice Read on topic "orders"`. */
+export function describeBinding(b: AclBinding): string {
+  const permission = b.permission === 'deny' ? 'Deny' : 'Allow'
+  const resource = resourceTypeLabel(b.resource_type).toLowerCase()
+  const name =
+    b.pattern_type === 'prefixed' ? `names starting with "${b.resource_name}"` : `"${b.resource_name}"`
+  const host = b.host === '*' ? '' : ` from ${b.host}`
+  return `${permission} ${b.principal} ${operationLabel(b.operation)} on ${resource} ${name}${host}`
 }
 
 /** A resource reference in the `?resource=` search param, e.g. "topic:orders". */

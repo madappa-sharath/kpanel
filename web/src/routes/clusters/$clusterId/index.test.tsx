@@ -1,11 +1,11 @@
-import { createTestRouter } from '../../../test/dom'
+import { createTestRouter } from '#/test/dom'
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createAgent } from '@ui-sdk/react/agent'
 import { ClusterDashboardView } from './index'
-import type { Cluster } from '../../../types/cluster'
-import type { ClusterOverview, ClusterStatus } from '../../../types/broker'
+import type { Cluster } from '#/types/cluster'
+import type { ClusterOverview, ClusterStatus } from '#/types/broker'
 
 afterEach(() => {
   cleanup()

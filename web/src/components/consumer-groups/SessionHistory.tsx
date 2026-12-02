@@ -1,14 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from '@ui-sdk/react/segmented-control'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@ui-sdk/react/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/react/tooltip'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -16,16 +7,11 @@ import {
   OctagonAlert,
   PauseCircle,
 } from 'lucide-react'
-import { cn, formatNumber } from '../../lib/utils'
-import { useLagHistory } from '../../hooks/useConsumerGroups'
-import type { LagSnapshot } from '../../types/consumer'
-import {
-  focusRing,
-  sdkSegmentedClass,
-  sdkSegmentedIndicatorClass,
-  sdkSegmentedItemClass,
-  sdkTooltipContentClass,
-} from '#/components/sdk/styles'
+import { FilterTabs } from '#/components/shared/FilterTabs'
+import { focusRing, sdkTooltipContentClass } from '#/components/sdk/styles'
+import { useLagHistory } from '#/hooks/useConsumerGroups'
+import { cn, formatNumber, pluralize } from '#/lib/utils'
+import type { LagSnapshot } from '#/types/consumer'
 import { LagChart } from './LagChart'
 import { ThroughputChart } from './ThroughputChart'
 import {
@@ -61,88 +47,40 @@ interface SessionHistoryProps {
 }
 
 export function SessionHistory({ clusterId, groupId }: SessionHistoryProps) {
-  const { data, isLoading, error, dataUpdatedAt } = useLagHistory(
-    clusterId,
-    groupId,
-  )
+  const { data, isLoading, error, dataUpdatedAt } = useLagHistory(clusterId, groupId)
   const [windowKey, setWindowKey] = useState<WindowKey>('1h')
   const windowMs = WINDOWS[windowKey]
-  const snapshots = data?.snapshots
+  const snapshots = data?.snapshots ?? []
 
-  const stats = useMemo(
-    () => (snapshots ? computeStats(snapshots, windowMs) : null),
-    [snapshots, windowMs],
-  )
-  const verdicts = useMemo(
-    () => (snapshots ? topicVerdicts(snapshots, windowMs) : []),
-    [snapshots, windowMs],
-  )
-
-  const lastTs = snapshots?.length ? snapshots[snapshots.length - 1].ts : null
+  const lastTs = snapshots.length > 0 ? snapshots[snapshots.length - 1].ts : null
   const staleMs = data && lastTs !== null ? dataUpdatedAt - lastTs : 0
+  // The server stopped sampling: three intervals have passed without a new snapshot.
   const stale = !!data && staleMs > 3 * data.interval_ms
 
   let body: ReactNode
   if (isLoading) {
     body = <Placeholder>Loading lag history…</Placeholder>
   } else if (error) {
-    body = (
-      <Placeholder className="text-destructive">
-        {(error as Error).message}
-      </Placeholder>
-    )
-  } else if (!snapshots?.length) {
+    body = <Placeholder className="text-destructive">{(error as Error).message}</Placeholder>
+  } else if (!data || snapshots.length === 0) {
     body = (
       <Placeholder>
-        {data?.last_error
-          ? `Sampling failed: ${data.last_error}`
-          : 'Taking the first sample…'}
+        {data?.last_error ? `Sampling failed: ${data.last_error}` : 'Taking the first sample…'}
       </Placeholder>
     )
   } else {
     body = (
       <div className="flex min-w-0 flex-col gap-4">
         {stale ? (
-          <StatusStrip
-            diagnosis={{
-              tone: 'idle',
-              state: 'No data',
-              headline: `last sample ${fmtDuration(staleMs / 1000)} ago`,
-            }}
-            facts={[
-              { label: 'showing up to', value: fmtTime(lastTs!) },
-              ...(data?.last_error
-                ? [
-                    {
-                      label: 'error',
-                      value: data.last_error,
-                      tone: 'warn' as const,
-                    },
-                  ]
-                : []),
-            ]}
-          />
-        ) : stats ? (
-          <>
-            <GroupStatus stats={stats} verdicts={verdicts} />
-            <StatTiles
-              stats={stats}
-              windowKey={windowKey}
-              intervalMs={data!.interval_ms}
-            />
-          </>
+          <StaleStatus staleMs={staleMs} lastTs={lastTs!} lastError={data.last_error} />
         ) : (
-          <p className="text-sm text-muted-foreground">
-            {snapshots.length < 3
-              ? 'Taking a baseline — rates appear after the next sample.'
-              : 'No rates — the group has no committed or assigned partitions to compare.'}
-          </p>
+          <SessionSummary
+            snapshots={snapshots}
+            windowKey={windowKey}
+            intervalMs={data.interval_ms}
+          />
         )}
-        <SessionCharts
-          snapshots={snapshots}
-          windowMs={windowMs}
-          intervalMs={data!.interval_ms}
-        />
+        <SessionCharts snapshots={snapshots} windowMs={windowMs} intervalMs={data.interval_ms} />
       </div>
     )
   }
@@ -164,35 +102,74 @@ export function SessionHistory({ clusterId, groupId }: SessionHistoryProps) {
           )}
         </p>
 
-        <SegmentedControl
-          aria-label="Live session window"
+        <FilterTabs
+          label="Live session window"
           value={windowKey}
-          onValueChange={(next) => {
-            if (next) setWindowKey(next as WindowKey)
-          }}
-          className={sdkSegmentedClass}
-        >
-          <SegmentedControlIndicator className={sdkSegmentedIndicatorClass} />
-          {(Object.keys(WINDOWS) as WindowKey[]).map((k) => (
-            <SegmentedControlItem
-              key={k}
-              value={k}
-              className={sdkSegmentedItemClass}
-            >
-              {k}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
+          onValueChange={setWindowKey}
+          options={(Object.keys(WINDOWS) as WindowKey[]).map((key) => ({ value: key, label: key }))}
+        />
       </div>
-      {data?.last_error && !!snapshots?.length && !stale && (
-        <p className="mb-2 text-xs text-destructive">
-          Last sample failed: {data.last_error}
-        </p>
+      {data?.last_error && snapshots.length > 0 && !stale && (
+        <p className="mb-2 text-xs text-destructive">Last sample failed: {data.last_error}</p>
       )}
-      <div className="min-w-0 rounded-xl border border-border bg-card p-5">
-        {body}
-      </div>
+      <div className="min-w-0 rounded-xl border border-border bg-card p-5">{body}</div>
     </div>
+  )
+}
+
+function StaleStatus({
+  staleMs,
+  lastTs,
+  lastError,
+}: {
+  staleMs: number
+  lastTs: number
+  lastError?: string
+}) {
+  const facts: Fact[] = [{ label: 'showing up to', value: fmtTime(lastTs) }]
+  if (lastError) facts.push({ label: 'error', value: lastError, tone: 'warn' })
+
+  return (
+    <StatusStrip
+      diagnosis={{
+        tone: 'idle',
+        state: 'No data',
+        headline: `last sample ${fmtDuration(staleMs / 1000)} ago`,
+      }}
+      facts={facts}
+    />
+  )
+}
+
+/** Diagnosis and stat tiles for the window, or why there aren't any rates yet. */
+function SessionSummary({
+  snapshots,
+  windowKey,
+  intervalMs,
+}: {
+  snapshots: LagSnapshot[]
+  windowKey: WindowKey
+  intervalMs: number
+}) {
+  const windowMs = WINDOWS[windowKey]
+  const stats = useMemo(() => computeStats(snapshots, windowMs), [snapshots, windowMs])
+  const verdicts = useMemo(() => topicVerdicts(snapshots, windowMs), [snapshots, windowMs])
+
+  if (!stats) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        {snapshots.length < 3
+          ? 'Taking a baseline — rates appear after the next sample.'
+          : 'No rates — the group has no committed or assigned partitions to compare.'}
+      </p>
+    )
+  }
+
+  return (
+    <>
+      <GroupStatus stats={stats} verdicts={verdicts} />
+      <StatTiles stats={stats} windowKey={windowKey} intervalMs={intervalMs} />
+    </>
   )
 }
 
@@ -296,12 +273,7 @@ function GroupStatus({
           facts={[
             { label: 'topic', value: worst.topic },
             ...(flagged > 1
-              ? [
-                  {
-                    label: 'also',
-                    value: `${flagged - 1} more topic${flagged > 2 ? 's' : ''}`,
-                  },
-                ]
+              ? [{ label: 'also', value: `${flagged - 1} more ${pluralize(flagged - 1, 'topic')}` }]
               : []),
             ...evidence(worst.stats, worst.diagnosis),
           ]}

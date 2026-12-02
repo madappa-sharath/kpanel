@@ -9,7 +9,7 @@ import {
   producerBindings,
   RESOURCE_OPERATIONS,
 } from './acls'
-import type { AclBinding } from '../types/acl'
+import type { AclBinding } from '#/types/acl'
 
 const ops = (bs: AclBinding[]) => bs.map((b) => `${b.resource_type}:${b.resource_name}:${b.operation}`)
 

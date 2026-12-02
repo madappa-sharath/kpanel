@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, ApiError } from '../lib/api'
-import { queryKeys } from '../lib/queryKeys'
-import type { AclBinding } from '../types/acl'
+import { api, ApiError } from '#/lib/api'
+import { queryKeys } from '#/lib/queryKeys'
+import type { AclBinding } from '#/types/acl'
 
 export function useAcls(clusterId: string, enabled = true) {
   return useQuery({

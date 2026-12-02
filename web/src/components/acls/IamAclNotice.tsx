@@ -1,7 +1,7 @@
 import { Button } from '@ui-sdk/react/button'
 import { toast } from '@ui-sdk/react/toast'
 import { Copy, ExternalLink, KeyRound } from 'lucide-react'
-import { MSK_IAM_DOCS_URL, iamPresets, type MskClusterRef } from '../../lib/acls'
+import { MSK_IAM_DOCS_URL, iamPresets, type MskClusterRef } from '#/lib/acls'
 import { sdkButtonClass } from '#/components/sdk/styles'
 
 interface IamAclNoticeProps {

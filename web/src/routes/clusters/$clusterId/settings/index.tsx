@@ -1,8 +1,8 @@
 import { useParams, useRouter } from '@tanstack/react-router'
 import { toast } from '@ui-sdk/react/toast'
-import { useClusters } from '../../../../hooks/useCluster'
-import { ClusterForm } from '../../../../components/clusters/ClusterForm'
-import { StatusBadge } from '../../../../components/shared/StatusBadge'
+import { useClusters } from '#/hooks/useCluster'
+import { ClusterForm } from '#/components/clusters/ClusterForm'
+import { StatusBadge } from '#/components/shared/StatusBadge'
 import { Skeleton } from '#/components/ui/skeleton'
 
 export function ClusterSettingsPage() {

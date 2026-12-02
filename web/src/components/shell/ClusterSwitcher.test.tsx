@@ -1,9 +1,9 @@
-import '../../test/dom'
+import '#/test/dom'
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { cleanup, render, screen } from '@testing-library/react'
 import { createAgent } from '@ui-sdk/react/agent'
 import { ClusterSwitcherView } from './ClusterSwitcher'
-import type { Cluster } from '../../types/cluster'
+import type { Cluster } from '#/types/cluster'
 
 afterEach(() => {
   cleanup()

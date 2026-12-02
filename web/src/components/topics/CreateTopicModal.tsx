@@ -1,27 +1,15 @@
 import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
-import {
-  Dialog,
-  DialogBackdrop,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@ui-sdk/react/dialog'
+import { Dialog, DialogBackdrop, DialogClose, DialogContent } from '@ui-sdk/react/dialog'
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
-import {
-  NumberInput,
-  NumberInputControl,
-  NumberInputDecrement,
-  NumberInputGroup,
-  NumberInputIncrement,
-} from '@ui-sdk/react/number-input'
 import { toast } from '@ui-sdk/react/toast'
-import { LoaderCircle, Minus, Plus, X } from 'lucide-react'
-import { useCreateTopic } from '../../hooks/useTopics'
-import { useBrokers } from '../../hooks/useBrokers'
+import { LoaderCircle } from 'lucide-react'
+import { DialogHeader } from '#/components/shared/DialogHeader'
+import { NumberStepper } from '#/components/shared/NumberStepper'
+import { useCreateTopic } from '#/hooks/useTopics'
+import { useBrokers } from '#/hooks/useBrokers'
 import {
   sdkButtonClass,
   sdkDialogBackdropClass,
@@ -114,23 +102,11 @@ export function CreateTopicModal({
     >
       <DialogBackdrop className={sdkDialogBackdropClass} />
       <DialogContent className={cn(sdkDialogContentClass, 'max-w-md')}>
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <div>
-            <DialogTitle className="text-base font-semibold text-foreground">
-              Create Topic
-            </DialogTitle>
-            <DialogDescription className="mt-1 text-xs text-muted-foreground">
-              Create a new Kafka topic with explicit partition and replication
-              settings.
-            </DialogDescription>
-          </div>
-          <DialogClose
-            aria-label="Close create topic dialog"
-            className={sdkButtonClass('ghost', 'xs', 'size-7 p-0')}
-          >
-            <X className="size-4" aria-hidden="true" />
-          </DialogClose>
-        </div>
+        <DialogHeader
+          title="Create Topic"
+          description="Create a new Kafka topic with explicit partition and replication settings."
+          closeLabel="Close create topic dialog"
+        />
 
         <div className="flex flex-col gap-4">
           <Field className="flex flex-col gap-1.5">
@@ -151,57 +127,25 @@ export function CreateTopicModal({
               <FieldLabel className="text-xs font-medium text-foreground">
                 Partitions
               </FieldLabel>
-              <NumberInput
+              <NumberStepper
+                noun="partitions"
                 min={1}
-                step={1}
                 value={partitions}
                 onValueChange={setPartitions}
-              >
-                <NumberInputGroup className="flex h-9 items-center overflow-hidden rounded-md border border-border bg-background focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20">
-                  <NumberInputDecrement
-                    aria-label="Decrease partitions"
-                    className="inline-flex h-full w-8 items-center justify-center border-r border-border text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-                  >
-                    <Minus className="size-3.5" aria-hidden="true" />
-                  </NumberInputDecrement>
-                  <NumberInputControl className="h-full min-w-0 flex-1 bg-transparent px-2 text-center font-mono text-sm text-foreground outline-none" />
-                  <NumberInputIncrement
-                    aria-label="Increase partitions"
-                    className="inline-flex h-full w-8 items-center justify-center border-l border-border text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-                  >
-                    <Plus className="size-3.5" aria-hidden="true" />
-                  </NumberInputIncrement>
-                </NumberInputGroup>
-              </NumberInput>
+              />
             </Field>
 
             <Field className="flex flex-col gap-1.5">
               <FieldLabel className="text-xs font-medium text-foreground">
                 Replication factor
               </FieldLabel>
-              <NumberInput
+              <NumberStepper
+                noun="replication factor"
                 min={1}
                 max={brokerCount > 0 ? brokerCount : undefined}
-                step={1}
                 value={replicationFactor}
                 onValueChange={setReplicationFactor}
-              >
-                <NumberInputGroup className="flex h-9 items-center overflow-hidden rounded-md border border-border bg-background focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20">
-                  <NumberInputDecrement
-                    aria-label="Decrease replication factor"
-                    className="inline-flex h-full w-8 items-center justify-center border-r border-border text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-                  >
-                    <Minus className="size-3.5" aria-hidden="true" />
-                  </NumberInputDecrement>
-                  <NumberInputControl className="h-full min-w-0 flex-1 bg-transparent px-2 text-center font-mono text-sm text-foreground outline-none" />
-                  <NumberInputIncrement
-                    aria-label="Increase replication factor"
-                    className="inline-flex h-full w-8 items-center justify-center border-l border-border text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
-                  >
-                    <Plus className="size-3.5" aria-hidden="true" />
-                  </NumberInputIncrement>
-                </NumberInputGroup>
-              </NumberInput>
+              />
               {brokerCount > 0 && (
                 <FieldDescription className="text-[11px] text-muted-foreground">
                   Available brokers: {brokerCount}

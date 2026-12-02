@@ -1,4 +1,4 @@
-import '../../../../test/dom'
+import '#/test/dom'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -11,9 +11,9 @@ import {
 } from '@tanstack/react-router'
 import { cleanup, render, screen } from '@testing-library/react'
 import { BrokerDetailPage } from './$brokerId'
-import { queryKeys } from '../../../../lib/queryKeys'
-import type { Broker } from '../../../../types/broker'
-import type { Cluster } from '../../../../types/cluster'
+import { queryKeys } from '#/lib/queryKeys'
+import type { Broker } from '#/types/broker'
+import type { Cluster } from '#/types/cluster'
 
 afterEach(() => {
   cleanup()

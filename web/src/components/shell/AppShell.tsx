@@ -2,7 +2,7 @@ import { Outlet } from '@tanstack/react-router'
 import { Sidebar } from './Sidebar'
 import { Header } from './Header'
 import { UpdateBanner } from './UpdateBanner'
-import { Toaster } from '../sdk/Toaster'
+import { Toaster } from '#/components/sdk/Toaster'
 
 export function AppShell() {
   return (

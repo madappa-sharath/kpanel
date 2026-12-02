@@ -11,16 +11,16 @@ import {
 } from '@ui-sdk/react/command'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
 import { Check, ChevronsUpDown, Search } from 'lucide-react'
-import { useClusters } from '../../hooks/useCluster'
-import { useAppStore } from '../../stores/appStore'
+import { useClusters } from '#/hooks/useCluster'
+import { useAppStore } from '#/stores/appStore'
 import {
   sdkButtonClass,
   sdkCommandItemClass,
   sdkPopoverContentClass,
 } from '#/components/sdk/styles'
-import { cn } from '../../lib/utils'
-import { clusterColorStyles, normalizeClusterColor } from '../../lib/clusterColors'
-import type { Cluster, ClusterColor } from '../../types/cluster'
+import { cn } from '#/lib/utils'
+import { clusterColorStyles, normalizeClusterColor } from '#/lib/clusterColors'
+import type { Cluster, ClusterColor } from '#/types/cluster'
 
 export interface ClusterSwitcherViewProps {
   clusters?: Cluster[]

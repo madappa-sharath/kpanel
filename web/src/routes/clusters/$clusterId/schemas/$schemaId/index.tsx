@@ -1,5 +1,5 @@
 import { Database } from 'lucide-react'
-import { EmptyState } from '../../../../../components/shared/EmptyState'
+import { EmptyState } from '#/components/shared/EmptyState'
 
 export function SchemaDetailPage() {
   return (

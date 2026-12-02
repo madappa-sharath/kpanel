@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { api } from '../lib/api'
-import { queryKeys } from '../lib/queryKeys'
-import { useAppStore } from '../stores/appStore'
-import type { AddClusterRequest, UpdateClusterRequest } from '../types/cluster'
+import { api } from '#/lib/api'
+import { queryKeys } from '#/lib/queryKeys'
+import { useAppStore } from '#/stores/appStore'
+import type { AddClusterRequest, UpdateClusterRequest } from '#/types/cluster'
 
 export function useAddCluster() {
   const qc = useQueryClient()
