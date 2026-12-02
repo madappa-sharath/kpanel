@@ -1,10 +1,10 @@
-import '../../test/dom'
+import '#/test/dom'
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { useState } from 'react'
 import { cleanup, render, screen } from '@testing-library/react'
 import { createAgent } from '@ui-sdk/react/agent'
 import { SettingsView } from './index'
-import type { Cluster } from '../../types/cluster'
+import type { Cluster } from '#/types/cluster'
 
 afterEach(() => {
   cleanup()

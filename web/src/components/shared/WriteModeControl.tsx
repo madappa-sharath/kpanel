@@ -10,8 +10,8 @@ import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
 import { toast } from '@ui-sdk/react/toast'
 import { Shield, ShieldAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useAppStore } from '../../stores/appStore'
-import { cn } from '../../lib/utils'
+import { useAppStore } from '#/stores/appStore'
+import { cn } from '#/lib/utils'
 import {
   sdkButtonClass,
   sdkPopoverContentClass,

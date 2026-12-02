@@ -1,49 +1,27 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@ui-sdk/react/button'
-import { Input } from '@ui-sdk/react/input'
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from '@ui-sdk/react/segmented-control'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectItemIndicator,
-  SelectTrigger,
-  SelectValue,
-} from '@ui-sdk/react/select'
 import { Toggle } from '@ui-sdk/react/toggle'
-import {
-  Check,
-  ChevronDown,
-  Download,
-  LoaderCircle,
-  Radio,
-} from 'lucide-react'
-import type { Message, PeekRequest } from '../../types/topic'
-import { cn, formatNumber } from '../../lib/utils'
-import {
-  sdkButtonClass,
-  sdkSegmentedClass,
-  sdkSegmentedIndicatorClass,
-  sdkSegmentedItemClass,
-  sdkSelectContentClass,
-  sdkSelectItemClass,
-  sdkSelectTriggerClass,
-  sdkStandaloneInputClass,
-  sdkToggleClass,
-} from '#/components/sdk/styles'
+import { Download, LoaderCircle, Radio } from 'lucide-react'
+import { OptionSelect } from '#/components/shared/OptionSelect'
+import { sdkButtonClass, sdkToggleClass } from '#/components/sdk/styles'
+import { cn, formatNumber } from '#/lib/utils'
+import type { Message, PeekRequest } from '#/types/topic'
 import { MessageFilterInput, MessageList, filterMessages } from './MessageList'
+import {
+  NEWEST,
+  StartPointControls,
+  partitionOptions,
+  startPointRequest,
+  type StartPoint,
+} from './StartPoint'
 
 const LIVE_INTERVALS = [
-  { value: '1000', label: '1s', ms: 1_000 },
-  { value: '2000', label: '2s', ms: 2_000 },
-  { value: '5000', label: '5s', ms: 5_000 },
-  { value: '10000', label: '10s', ms: 10_000 },
-  { value: '30000', label: '30s', ms: 30_000 },
-  { value: '60000', label: '1m', ms: 60_000 },
+  { value: '1000', label: '1s' },
+  { value: '2000', label: '2s' },
+  { value: '5000', label: '5s' },
+  { value: '10000', label: '10s' },
+  { value: '30000', label: '30s' },
+  { value: '60000', label: '1m' },
 ]
 
 const FETCH_LIMITS = [10, 20, 50, 100, 200, 500].map((n) => ({
@@ -51,17 +29,42 @@ const FETCH_LIMITS = [10, 20, 50, 100, 200, 500].map((n) => ({
   label: `${n} msgs`,
 }))
 
-type Strategy = 'tail' | 'offset' | 'timestamp'
+function LiveToggle({ live, onLiveChange }: { live: boolean; onLiveChange: (live: boolean) => void }) {
+  return (
+    <Toggle
+      pressed={live}
+      onPressedChange={onLiveChange}
+      aria-label="Live tail messages"
+      className={sdkToggleClass}
+    >
+      <span className="relative flex size-2 items-center justify-center">
+        {live && (
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+        )}
+        <span
+          className={cn(
+            'relative inline-flex size-1.5 rounded-full',
+            live ? 'bg-emerald-500' : 'bg-muted-foreground/50',
+          )}
+        />
+      </span>
+      <Radio className="size-3.5" aria-hidden="true" />
+      Live
+    </Toggle>
+  )
+}
 
 interface MessageBrowserProps {
   messages: Message[]
   isLoading: boolean
   partitions: number[]
   initialPartition?: number
+  /** Live tail pauses while the browser is hidden. */
   isVisible?: boolean
   onFetch: (opts: PeekRequest) => void
 }
 
+/** Fetches records from a start point, once or repeatedly in live-tail mode. */
 export function MessageBrowser({
   messages,
   isLoading,
@@ -71,58 +74,36 @@ export function MessageBrowser({
   onFetch,
 }: MessageBrowserProps) {
   const [limit, setLimit] = useState(20)
-  const [partition, setPartition] = useState<string>(
+  const [partition, setPartition] = useState(
     initialPartition != null ? String(initialPartition) : 'all',
   )
-  const [prevInitialPartition, setPrevInitialPartition] =
-    useState(initialPartition)
+  // Follow the partition the parent asks for (e.g. a "view messages" link on a partition row).
+  const [prevInitialPartition, setPrevInitialPartition] = useState(initialPartition)
   if (initialPartition !== prevInitialPartition) {
     setPrevInitialPartition(initialPartition)
-    if (initialPartition != null) {
-      setPartition(String(initialPartition))
-    }
+    if (initialPartition != null) setPartition(String(initialPartition))
   }
-  const [strategy, setStrategy] = useState<Strategy>('tail')
-  const [startOffset, setStartOffset] = useState('')
-  const [startTimestamp, setStartTimestamp] = useState('')
+  const [start, setStart] = useState<StartPoint>(NEWEST)
   const [isLive, setIsLive] = useState(false)
   const [liveIntervalMs, setLiveIntervalMs] = useState(5_000)
   const [filterText, setFilterText] = useState('')
-  const liveCallbackRef = useRef<() => void>(() => {})
 
-  const partitionItems = useMemo(
-    () => [
-      { value: 'all', label: 'All partitions' },
-      ...partitions.map((p) => ({ value: String(p), label: `Partition ${p}` })),
-    ],
-    [partitions],
-  )
-
-  function buildOpts(): PeekRequest {
-    const opts: PeekRequest = {
+  function fetchMessages() {
+    onFetch({
       limit,
       partition: partition === 'all' ? undefined : Number(partition),
-    }
-    if (strategy === 'offset' && startOffset !== '') {
-      opts.start_offset = Number(startOffset)
-    }
-    if (strategy === 'timestamp' && startTimestamp !== '') {
-      opts.start_timestamp = new Date(startTimestamp).toISOString()
-    }
-    return opts
+      ...startPointRequest(start),
+    })
   }
 
-  function handleFetch() {
-    onFetch(buildOpts())
-  }
-
-  // Keep ref in sync with latest closure for the polling interval.
-  liveCallbackRef.current = () => onFetch(buildOpts())
+  // The interval always calls the latest fetchMessages, with current options.
+  const fetchRef = useRef(fetchMessages)
+  fetchRef.current = fetchMessages
 
   useEffect(() => {
     if (!isLive || !isVisible) return
-    liveCallbackRef.current()
-    const id = setInterval(() => liveCallbackRef.current(), liveIntervalMs)
+    fetchRef.current()
+    const id = setInterval(() => fetchRef.current(), liveIntervalMs)
     return () => clearInterval(id)
   }, [isLive, liveIntervalMs, isVisible])
 
@@ -131,124 +112,32 @@ export function MessageBrowser({
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-xl border border-border bg-card/70 px-3 py-2">
-        <SegmentedControl
-          aria-label="Fetch starting point"
-          value={strategy}
-          onValueChange={(next) => {
-            if (next === 'tail' || next === 'offset' || next === 'timestamp') {
-              setStrategy(next)
-            }
-          }}
-          className={sdkSegmentedClass}
-        >
-          <SegmentedControlIndicator className={sdkSegmentedIndicatorClass} />
-          <SegmentedControlItem value="tail" className={sdkSegmentedItemClass}>
-            Last N
-          </SegmentedControlItem>
-          <SegmentedControlItem
-            value="offset"
-            className={sdkSegmentedItemClass}
-          >
-            Offset
-          </SegmentedControlItem>
-          <SegmentedControlItem
-            value="timestamp"
-            className={sdkSegmentedItemClass}
-          >
-            Timestamp
-          </SegmentedControlItem>
-        </SegmentedControl>
-
-        {strategy === 'offset' && (
-          <Input
-            type="number"
-            min={0}
-            aria-label="Starting offset"
-            placeholder="Start offset"
-            value={startOffset}
-            onValueChange={setStartOffset}
-            className={cn(sdkStandaloneInputClass, 'h-8 w-28 font-mono text-xs')}
-          />
-        )}
-        {strategy === 'timestamp' && (
-          <Input
-            type="datetime-local"
-            aria-label="Starting timestamp"
-            value={startTimestamp}
-            onValueChange={setStartTimestamp}
-            className={cn(sdkStandaloneInputClass, 'h-8 w-48 font-mono text-xs')}
-          />
-        )}
-
-        <Select
-          items={partitionItems}
+        <StartPointControls
+          label="Fetch starting point"
+          tailLabel="Last N"
+          offsetPlaceholder="Start offset"
+          value={start}
+          onChange={setStart}
+        />
+        <OptionSelect
+          label="Select partition"
+          options={partitionOptions(partitions)}
           value={partition}
-          onValueChange={(v) => {
-            if (v) setPartition(v)
-          }}
+          onValueChange={setPartition}
           disabled={partitions.length === 0}
-        >
-          <SelectTrigger
-            aria-label="Select partition"
-            className={cn(sdkSelectTriggerClass, 'w-36')}
-          >
-            <SelectValue />
-            <ChevronDown
-              className="size-3.5 shrink-0 text-muted-foreground"
-              aria-hidden="true"
-            />
-          </SelectTrigger>
-          <SelectContent sideOffset={4} className={sdkSelectContentClass}>
-            {partitionItems.map((item) => (
-              <SelectItem
-                key={item.value}
-                value={item.value}
-                className={sdkSelectItemClass}
-              >
-                {item.label}
-                <SelectItemIndicator>
-                  <Check className="size-3.5" aria-hidden="true" />
-                </SelectItemIndicator>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        <Select
-          items={FETCH_LIMITS}
+          className="w-36"
+        />
+        <OptionSelect
+          label="Message fetch limit"
+          options={FETCH_LIMITS}
           value={String(limit)}
-          onValueChange={(v) => {
-            if (v) setLimit(Number(v))
-          }}
-        >
-          <SelectTrigger
-            aria-label="Message fetch limit"
-            className={cn(sdkSelectTriggerClass, 'w-28 font-mono')}
-          >
-            <SelectValue />
-            <ChevronDown
-              className="size-3.5 shrink-0 text-muted-foreground"
-              aria-hidden="true"
-            />
-          </SelectTrigger>
-          <SelectContent sideOffset={4} className={sdkSelectContentClass}>
-            {FETCH_LIMITS.map((item) => (
-              <SelectItem
-                key={item.value}
-                value={item.value}
-                className={cn(sdkSelectItemClass, 'font-mono')}
-              >
-                {item.label}
-                <SelectItemIndicator>
-                  <Check className="size-3.5" aria-hidden="true" />
-                </SelectItemIndicator>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          onValueChange={(v) => setLimit(Number(v))}
+          className="w-28 font-mono"
+          itemClassName="font-mono"
+        />
 
         <Button
-          onClick={handleFetch}
+          onClick={fetchMessages}
           disabled={isLoading}
           className={sdkButtonClass('primary', 'sm')}
         >
@@ -260,60 +149,16 @@ export function MessageBrowser({
           {isLoading ? 'Loading…' : 'Fetch'}
         </Button>
 
-        <Toggle
-          pressed={isLive}
-          onPressedChange={setIsLive}
-          aria-label="Live tail messages"
-          className={sdkToggleClass}
-        >
-          <span className="relative flex size-2 items-center justify-center">
-            {isLive && (
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-75" />
-            )}
-            <span
-              className={cn(
-                'relative inline-flex size-1.5 rounded-full',
-                isLive ? 'bg-emerald-500' : 'bg-muted-foreground/50',
-              )}
-            />
-          </span>
-          <Radio className="size-3.5" aria-hidden="true" />
-          Live
-        </Toggle>
-
+        <LiveToggle live={isLive} onLiveChange={setIsLive} />
         {isLive && (
-          <Select
-            items={LIVE_INTERVALS}
+          <OptionSelect
+            label="Live tail interval"
+            options={LIVE_INTERVALS}
             value={String(liveIntervalMs)}
-            onValueChange={(v) => {
-              if (v) setLiveIntervalMs(Number(v))
-            }}
-          >
-            <SelectTrigger
-              aria-label="Live tail interval"
-              className={cn(sdkSelectTriggerClass, 'w-20 font-mono')}
-            >
-              <SelectValue />
-              <ChevronDown
-                className="size-3.5 shrink-0 text-muted-foreground"
-                aria-hidden="true"
-              />
-            </SelectTrigger>
-            <SelectContent sideOffset={4} className={sdkSelectContentClass}>
-              {LIVE_INTERVALS.map((item) => (
-                <SelectItem
-                  key={item.value}
-                  value={item.value}
-                  className={cn(sdkSelectItemClass, 'font-mono')}
-                >
-                  {item.label}
-                  <SelectItemIndicator>
-                    <Check className="size-3.5" aria-hidden="true" />
-                  </SelectItemIndicator>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onValueChange={(v) => setLiveIntervalMs(Number(v))}
+            className="w-20 font-mono"
+            itemClassName="font-mono"
+          />
         )}
 
         <div className="flex-1" />
@@ -341,16 +186,16 @@ export function MessageBrowser({
             : 'Click Fetch to inspect recent records, or toggle Live to tail incoming messages.'
         }
         emptyAction={
-          messages.length === 0 ? (
+          messages.length === 0 && (
             <Button
-              onClick={handleFetch}
+              onClick={fetchMessages}
               disabled={isLoading}
               className={sdkButtonClass('primary', 'sm')}
             >
               <Download className="size-3.5" aria-hidden="true" />
               Fetch latest {limit} messages
             </Button>
-          ) : undefined
+          )
         }
       />
     </div>

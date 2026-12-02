@@ -8,8 +8,8 @@ import {
   ShieldCheck,
   Settings,
 } from 'lucide-react'
-import { cn } from '../../lib/utils'
-import { useAppStore } from '../../stores/appStore'
+import { cn } from '#/lib/utils'
+import { useAppStore } from '#/stores/appStore'
 
 const NAV = [
   { label: 'Dashboard',       icon: LayoutDashboard, to: '/clusters/$clusterId'                 as const, exact: true  },

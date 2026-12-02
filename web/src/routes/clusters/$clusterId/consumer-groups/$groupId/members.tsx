@@ -5,24 +5,16 @@ import {
   CollapsiblePanel,
   CollapsibleTrigger,
 } from '@ui-sdk/react/collapsible'
-import { Input, InputClear, InputGroup } from '@ui-sdk/react/input'
-import {
-  ChevronDown,
-  Cpu,
-  Search,
-  Users,
-  X,
-} from 'lucide-react'
-import { useConsumerGroup } from '../../../../../hooks/useConsumerGroups'
-import { EmptyState } from '../../../../../components/shared/EmptyState'
-import { Skeleton } from '#/components/ui/skeleton'
-import {
-  focusRing,
-  sdkInputClass,
-  sdkInputGroupClass,
-} from '#/components/sdk/styles'
-import { cn, formatNumber } from '#/lib/utils'
-import type { GroupDetail, GroupMember } from '../../../../../types/consumer'
+import { ChevronDown, Cpu, Users } from 'lucide-react'
+import { EmptyState } from '#/components/shared/EmptyState'
+import { Page } from '#/components/shared/PageHeader'
+import { SearchField } from '#/components/shared/SearchField'
+import { TableSkeleton } from '#/components/shared/TableSkeleton'
+import { ErrorBanner } from '#/components/ui/error-banner'
+import { useConsumerGroup } from '#/hooks/useConsumerGroups'
+import { focusRing } from '#/components/sdk/styles'
+import { cn, formatNumber, pluralize } from '#/lib/utils'
+import type { GroupDetail, GroupMember } from '#/types/consumer'
 
 export interface GroupMembersViewProps {
   clusterId: string
@@ -31,18 +23,25 @@ export interface GroupMembersViewProps {
   error?: Error | null
 }
 
-function MemberAssignments({
-  clusterId,
-  member,
-}: {
-  clusterId: string
-  member: GroupMember
-}) {
-  const totalPartitions = member.assignments.reduce(
-    (sum, a) => sum + a.partitions.length,
-    0,
-  )
+function AssignmentChips({ clusterId, member }: { clusterId: string; member: GroupMember }) {
+  return member.assignments.map((a) => (
+    <Link
+      key={a.topic}
+      to="/clusters/$clusterId/topics/$topicName"
+      params={{ clusterId, topicName: a.topic }}
+      className={cn(
+        'inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 font-mono text-xs text-foreground no-underline hover:bg-muted',
+        focusRing,
+      )}
+    >
+      <span className="max-w-48 truncate">{a.topic}</span>
+      <span className="text-muted-foreground">[{a.partitions.join(',')}]</span>
+    </Link>
+  ))
+}
 
+/** Topic chips inline for one or two topics; a collapsible summary beyond that. */
+function MemberAssignments({ clusterId, member }: { clusterId: string; member: GroupMember }) {
   if (member.assignments.length === 0) {
     return <span className="text-xs text-muted-foreground">No partitions</span>
   }
@@ -50,26 +49,12 @@ function MemberAssignments({
   if (member.assignments.length <= 2) {
     return (
       <div className="flex flex-wrap gap-1.5">
-        {member.assignments.map((a) => (
-          <Link
-            key={a.topic}
-            to="/clusters/$clusterId/topics/$topicName"
-            params={{ clusterId, topicName: a.topic }}
-            className={cn(
-              'inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 font-mono text-xs text-foreground no-underline hover:bg-muted',
-              focusRing,
-            )}
-          >
-            <span className="max-w-48 truncate">{a.topic}</span>
-            <span className="text-muted-foreground">
-              [{a.partitions.join(',')}]
-            </span>
-          </Link>
-        ))}
+        <AssignmentChips clusterId={clusterId} member={member} />
       </div>
     )
   }
 
+  const totalPartitions = member.assignments.reduce((sum, a) => sum + a.partitions.length, 0)
   return (
     <Collapsible>
       <CollapsibleTrigger
@@ -94,25 +79,44 @@ function MemberAssignments({
       </CollapsibleTrigger>
       <CollapsiblePanel>
         <div className="mt-2 flex flex-wrap gap-1.5">
-          {member.assignments.map((a) => (
-            <Link
-              key={a.topic}
-              to="/clusters/$clusterId/topics/$topicName"
-              params={{ clusterId, topicName: a.topic }}
-              className={cn(
-                'inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 font-mono text-xs text-foreground no-underline hover:bg-muted',
-                focusRing,
-              )}
-            >
-              <span className="max-w-48 truncate">{a.topic}</span>
-              <span className="text-muted-foreground">
-                [{a.partitions.join(',')}]
-              </span>
-            </Link>
-          ))}
+          <AssignmentChips clusterId={clusterId} member={member} />
         </div>
       </CollapsiblePanel>
     </Collapsible>
+  )
+}
+
+function MemberRow({ clusterId, member }: { clusterId: string; member: GroupMember }) {
+  return (
+    <tr className="align-top hover:bg-muted/25">
+      <td className="px-4 py-3">
+        <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-foreground">
+          <Cpu className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span>{member.client_id || member.id}</span>
+        </div>
+        {member.client_id && member.id !== member.client_id && (
+          <span className="mt-0.5 block max-w-64 truncate font-mono text-[11px] text-muted-foreground">
+            {member.id}
+          </span>
+        )}
+      </td>
+      <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{member.host}</td>
+      <td className="px-4 py-3">
+        <MemberAssignments clusterId={clusterId} member={member} />
+      </td>
+      <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
+        <span className={member.member_lag > 0 ? 'text-foreground' : 'text-muted-foreground'}>
+          {formatNumber(member.member_lag)}
+        </span>
+      </td>
+    </tr>
+  )
+}
+
+/** Matches client id, host, member id, or an assigned topic. */
+function matchesSearch(member: GroupMember, query: string) {
+  return [member.client_id, member.host, member.id, ...member.assignments.map((a) => a.topic)].some(
+    (text) => text.toLowerCase().includes(query),
   )
 }
 
@@ -125,88 +129,45 @@ export function GroupMembersView({
   const [search, setSearch] = useState('')
 
   const members = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    const list = [...(group?.members ?? [])].sort(
-      (a, b) => b.member_lag - a.member_lag || a.client_id.localeCompare(b.client_id),
-    )
-    if (!q) return list
-    return list.filter(
-      (m) =>
-        m.client_id.toLowerCase().includes(q) ||
-        m.host.toLowerCase().includes(q) ||
-        m.id.toLowerCase().includes(q) ||
-        m.assignments.some((a) => a.topic.toLowerCase().includes(q)),
-    )
+    const query = search.trim().toLowerCase()
+    return (group?.members ?? [])
+      .filter((m) => !query || matchesSearch(m, query))
+      .sort((a, b) => b.member_lag - a.member_lag || a.client_id.localeCompare(b.client_id))
   }, [group, search])
 
   if (isLoading) {
     return (
-      <div className="mx-auto w-full max-w-7xl p-6">
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className={cn(
-                'flex items-center justify-between gap-4 px-4 py-3.5',
-                i < 2 && 'border-b border-border',
-              )}
-            >
-              <Skeleton className="h-4 w-44" />
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-4 w-20" />
-            </div>
-          ))}
-        </div>
-      </div>
+      <Page spacing="tab">
+        <TableSkeleton rows={3} cells={['h-4 w-44', 'h-4 w-32', 'h-4 w-20']} />
+      </Page>
     )
   }
-
   if (error) {
     return (
-      <div className="mx-auto w-full max-w-7xl p-6">
-        <div
-          role="alert"
-          className="rounded-lg border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-        >
-          {error.message}
-        </div>
-      </div>
+      <Page spacing="tab">
+        <ErrorBanner>{error.message}</ErrorBanner>
+      </Page>
     )
   }
 
   if (!group) return null
 
   return (
-    <div className="mx-auto w-full max-w-7xl p-6">
+    <Page spacing="tab">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">
-          {members.length} of {group.members.length} active member
-          {group.members.length === 1 ? '' : 's'}
+          {members.length} of {group.members.length} active{' '}
+          {pluralize(group.members.length, 'member')}
         </p>
         {group.members.length > 0 && (
-          <InputGroup className={cn(sdkInputGroupClass, 'w-64')}>
-            <Search
-              className="size-3.5 shrink-0 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              type="search"
-              aria-label="Search group members"
-              placeholder="Filter by client, host, or topic…"
-              value={search}
-              onValueChange={setSearch}
-              className={sdkInputClass}
-            />
-            <InputClear
-              aria-label="Clear member search"
-              className={cn(
-                'inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer',
-                focusRing,
-              )}
-            >
-              <X className="size-3" aria-hidden="true" />
-            </InputClear>
-          </InputGroup>
+          <SearchField
+            label="Search group members"
+            clearLabel="Clear member search"
+            placeholder="Filter by client, host, or topic…"
+            value={search}
+            onValueChange={setSearch}
+            className="w-64"
+          />
         )}
       </div>
 
@@ -237,47 +198,15 @@ export function GroupMembersView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {members.map((m) => (
-                  <tr key={m.id} className="align-top hover:bg-muted/25">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-foreground">
-                        <Cpu
-                          className="size-3.5 shrink-0 text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                        <span>{m.client_id || m.id}</span>
-                      </div>
-                      {m.client_id && m.id !== m.client_id && (
-                        <span className="mt-0.5 block max-w-64 truncate font-mono text-[11px] text-muted-foreground">
-                          {m.id}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                      {m.host}
-                    </td>
-                    <td className="px-4 py-3">
-                      <MemberAssignments clusterId={clusterId} member={m} />
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
-                      <span
-                        className={cn(
-                          m.member_lag > 0
-                            ? 'text-foreground'
-                            : 'text-muted-foreground',
-                        )}
-                      >
-                        {formatNumber(m.member_lag)}
-                      </span>
-                    </td>
-                  </tr>
+                {members.map((member) => (
+                  <MemberRow key={member.id} clusterId={clusterId} member={member} />
                 ))}
               </tbody>
             </table>
           </div>
         </div>
       )}
-    </div>
+    </Page>
   )
 }
 

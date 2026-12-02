@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import {
   Command,
@@ -35,11 +35,12 @@ import {
   ShieldCheck,
   Sun,
   Users,
+  type LucideIcon,
 } from 'lucide-react'
 import { useClusterOverview, useClusters } from '#/hooks/useCluster'
 import { useTopics } from '#/hooks/useTopics'
 import { useConsumerGroups } from '#/hooks/useConsumerGroups'
-import { useAppStore } from '#/stores/appStore'
+import { useAppStore, type Theme } from '#/stores/appStore'
 import {
   focusRing,
   sdkCommandDialogContentClass,
@@ -49,10 +50,84 @@ import {
 } from '#/components/sdk/styles'
 import { cn, formatNumber } from '#/lib/utils'
 
+const NAV_ITEMS = [
+  { page: 'dashboard', label: 'Cluster Dashboard', icon: LayoutDashboard, keywords: ['home', 'overview', 'cluster'] },
+  { page: 'topics', label: 'Topics', icon: MessageSquare, keywords: ['streams', 'partitions'] },
+  { page: 'groups', label: 'Consumer Groups', icon: Users, keywords: ['consumers', 'lag', 'offsets'] },
+  { page: 'brokers', label: 'Brokers', icon: Server, keywords: ['nodes', 'controller'] },
+  { page: 'schemas', label: 'Schema Registry', icon: Database, keywords: ['registry', 'avro', 'protobuf'] },
+  { page: 'acls', label: 'Access Control Lists', icon: ShieldCheck, keywords: ['security', 'permissions'] },
+] as const
+
+type NavPage = (typeof NAV_ITEMS)[number]['page']
+
+const THEME_ITEMS: { theme: Theme; label: string; icon: LucideIcon; keyword: string }[] = [
+  { theme: 'dark', label: 'Theme: Dark', icon: Moon, keyword: 'night' },
+  { theme: 'light', label: 'Theme: Light', icon: Sun, keyword: 'day' },
+  { theme: 'system', label: 'Theme: System', icon: Monitor, keyword: 'auto' },
+]
+
+/** Splits an item value like "group:orders:v2" into its kind and the rest. */
+function parseValue(value: string) {
+  const i = value.indexOf(':')
+  return { kind: value.slice(0, i), target: value.slice(i + 1) }
+}
+
+const metaClass = 'ml-auto shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground'
+
+interface PaletteItemProps {
+  value: string
+  keywords: string[]
+  icon: ReactNode
+  label: ReactNode
+  labelClassName?: string
+  meta?: ReactNode
+  confirm?: string
+}
+
+function PaletteItem({ value, keywords, icon, label, labelClassName, meta, confirm }: PaletteItemProps) {
+  return (
+    <CommandItem
+      value={value}
+      keywords={keywords}
+      data-agent-confirm={confirm}
+      className={sdkCommandItemClass}
+    >
+      <CommandItemIcon>{icon}</CommandItemIcon>
+      <CommandItemText className={labelClassName}>{label}</CommandItemText>
+      {meta !== undefined && <span className={metaClass}>{meta}</span>}
+    </CommandItem>
+  )
+}
+
+function PaletteGroup({
+  label,
+  separated = true,
+  children,
+}: {
+  label: string
+  /** Draws a rule above the group. */
+  separated?: boolean
+  children: ReactNode
+}) {
+  return (
+    <>
+      {separated && <CommandSeparator className="my-1 h-px bg-border" />}
+      <CommandGroup>
+        <CommandGroupLabel className={sdkCommandGroupLabelClass}>{label}</CommandGroupLabel>
+        {children}
+      </CommandGroup>
+    </>
+  )
+}
+
+const iconClass = 'size-3.5 text-muted-foreground'
+
 interface CommandPaletteProps {
   clusterId?: string
 }
 
+/** ⌘K launcher for jumping to cluster pages, topics, groups, brokers, and workspace actions. */
 export function CommandPalette({ clusterId }: CommandPaletteProps) {
   const [open, setOpen] = useState(false)
   const navigate = useNavigate()
@@ -61,98 +136,88 @@ export function CommandPalette({ clusterId }: CommandPaletteProps) {
   const setTheme = useAppStore((s) => s.setTheme)
   const setActiveCluster = useAppStore((s) => s.setActiveCluster)
 
+  // Only load cluster data while the palette is open.
   const activeId = open && clusterId ? clusterId : ''
   const { data: clusters } = useClusters()
   const { data: topics } = useTopics(activeId)
   const { data: groups } = useConsumerGroups(activeId)
   const { data: overview } = useClusterOverview(activeId)
 
-  function handleAction(value: string) {
-    setOpen(false)
-
-    if (value.startsWith('nav:') && clusterId) {
-      const target = value.slice(4)
-      if (target === 'dashboard') {
-        navigate({ to: '/clusters/$clusterId', params: { clusterId } })
-      } else if (target === 'topics') {
-        navigate({ to: '/clusters/$clusterId/topics', params: { clusterId } })
-      } else if (target === 'groups') {
-        navigate({
-          to: '/clusters/$clusterId/consumer-groups',
-          params: { clusterId },
-        })
-      } else if (target === 'brokers') {
-        navigate({ to: '/clusters/$clusterId/brokers', params: { clusterId } })
-      } else if (target === 'schemas') {
-        navigate({ to: '/clusters/$clusterId/schemas', params: { clusterId } })
-      } else if (target === 'acls') {
-        navigate({
-          to: '/clusters/$clusterId/acls',
-          params: { clusterId },
-          search: { resource: undefined },
-        })
-      }
-      return
-    }
-
-    if (value.startsWith('topic:') && clusterId) {
-      const topicName = value.slice(6)
-      navigate({
-        to: '/clusters/$clusterId/topics/$topicName',
-        params: { clusterId, topicName },
-      })
-      return
-    }
-
-    if (value.startsWith('group:') && clusterId) {
-      const groupId = value.slice(6)
-      navigate({
-        to: '/clusters/$clusterId/consumer-groups/$groupId/offsets',
-        params: { clusterId, groupId },
-      })
-      return
-    }
-
-    if (value.startsWith('broker:') && clusterId) {
-      const brokerId = value.slice(7)
-      navigate({
-        to: '/clusters/$clusterId/brokers/$brokerId',
-        params: { clusterId, brokerId },
-      })
-      return
-    }
-
-    if (value.startsWith('cluster:')) {
-      const nextId = value.slice(8)
-      setActiveCluster(nextId)
-      navigate({ to: '/clusters/$clusterId', params: { clusterId: nextId } })
-      return
-    }
-
-    if (value === 'action:toggle-write-mode') {
-      const next = !writeModeEnabled
-      setWriteModeEnabled(next)
-      toast.info(next ? 'Write mode enabled' : 'Switched to read-only mode')
-      return
-    }
-
-    if (value === 'theme:dark') {
-      setTheme('dark')
-      return
-    }
-    if (value === 'theme:light') {
-      setTheme('light')
-      return
-    }
-    if (value === 'theme:system') {
-      setTheme('system')
-    }
-  }
-
   const visibleTopics = (topics ?? []).filter((t) => !t.internal)
   const sortedGroups = [...(groups ?? [])].sort(
     (a, b) => b.total_lag - a.total_lag || a.id.localeCompare(b.id),
   )
+  const otherClusters = (clusters ?? []).filter((c) => c.id !== clusterId)
+  const navCounts: Partial<Record<NavPage, number>> = {
+    topics: visibleTopics.length,
+    groups: sortedGroups.length,
+  }
+
+  function openPage(page: NavPage, clusterId: string) {
+    const params = { clusterId }
+    switch (page) {
+      case 'dashboard':
+        return navigate({ to: '/clusters/$clusterId', params })
+      case 'topics':
+        return navigate({ to: '/clusters/$clusterId/topics', params })
+      case 'groups':
+        return navigate({ to: '/clusters/$clusterId/consumer-groups', params })
+      case 'brokers':
+        return navigate({ to: '/clusters/$clusterId/brokers', params })
+      case 'schemas':
+        return navigate({ to: '/clusters/$clusterId/schemas', params })
+      case 'acls':
+        return navigate({ to: '/clusters/$clusterId/acls', params, search: { resource: undefined } })
+    }
+  }
+
+  function runAction(value: string) {
+    setOpen(false)
+    const { kind, target } = parseValue(value)
+
+    switch (kind) {
+      case 'nav':
+        if (clusterId) openPage(target as NavPage, clusterId)
+        return
+      case 'topic':
+        if (clusterId) {
+          navigate({
+            to: '/clusters/$clusterId/topics/$topicName',
+            params: { clusterId, topicName: target },
+          })
+        }
+        return
+      case 'group':
+        if (clusterId) {
+          navigate({
+            to: '/clusters/$clusterId/consumer-groups/$groupId/offsets',
+            params: { clusterId, groupId: target },
+          })
+        }
+        return
+      case 'broker':
+        if (clusterId) {
+          navigate({
+            to: '/clusters/$clusterId/brokers/$brokerId',
+            params: { clusterId, brokerId: target },
+          })
+        }
+        return
+      case 'cluster':
+        setActiveCluster(target)
+        navigate({ to: '/clusters/$clusterId', params: { clusterId: target } })
+        return
+      case 'action':
+        if (target === 'toggle-write-mode') {
+          setWriteModeEnabled(!writeModeEnabled)
+          toast.info(!writeModeEnabled ? 'Write mode enabled' : 'Switched to read-only mode')
+        }
+        return
+      case 'theme':
+        setTheme(target as Theme)
+        return
+    }
+  }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -177,12 +242,9 @@ export function CommandPalette({ clusterId }: CommandPaletteProps) {
           Jump to topics, consumer groups, brokers, or cluster actions.
         </DialogDescription>
 
-        <Command onAction={handleAction} className="flex flex-col">
+        <Command onAction={runAction} className="flex flex-col">
           <div className="flex items-center gap-2.5 border-b border-border px-3.5 py-2.5">
-            <Search
-              className="size-4 shrink-0 text-muted-foreground"
-              aria-hidden="true"
-            />
+            <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <CommandInput
               aria-label="Search topics, consumer groups, brokers, or commands"
               placeholder="Jump to a topic, consumer group, broker, or action…"
@@ -205,261 +267,116 @@ export function CommandPalette({ clusterId }: CommandPaletteProps) {
 
           <CommandList className="max-h-[min(26rem,60vh)] overflow-y-auto p-1.5">
             {clusterId && (
-              <CommandGroup>
-                <CommandGroupLabel className={sdkCommandGroupLabelClass}>
-                  Navigation
-                </CommandGroupLabel>
-                <CommandItem
-                  value="nav:dashboard"
-                  keywords={['home', 'overview', 'cluster']}
-                  className={sdkCommandItemClass}
-                >
-                  <CommandItemIcon>
-                    <LayoutDashboard className="size-3.5 text-muted-foreground" />
-                  </CommandItemIcon>
-                  <CommandItemText>Cluster Dashboard</CommandItemText>
-                </CommandItem>
-                <CommandItem
-                  value="nav:topics"
-                  keywords={['streams', 'partitions']}
-                  className={sdkCommandItemClass}
-                >
-                  <CommandItemIcon>
-                    <MessageSquare className="size-3.5 text-muted-foreground" />
-                  </CommandItemIcon>
-                  <CommandItemText>Topics</CommandItemText>
-                  {visibleTopics.length > 0 && (
-                    <span className="ml-auto font-mono text-[11px] tabular-nums text-muted-foreground">
-                      {formatNumber(visibleTopics.length)}
-                    </span>
-                  )}
-                </CommandItem>
-                <CommandItem
-                  value="nav:groups"
-                  keywords={['consumers', 'lag', 'offsets']}
-                  className={sdkCommandItemClass}
-                >
-                  <CommandItemIcon>
-                    <Users className="size-3.5 text-muted-foreground" />
-                  </CommandItemIcon>
-                  <CommandItemText>Consumer Groups</CommandItemText>
-                  {sortedGroups.length > 0 && (
-                    <span className="ml-auto font-mono text-[11px] tabular-nums text-muted-foreground">
-                      {formatNumber(sortedGroups.length)}
-                    </span>
-                  )}
-                </CommandItem>
-                <CommandItem
-                  value="nav:brokers"
-                  keywords={['nodes', 'controller']}
-                  className={sdkCommandItemClass}
-                >
-                  <CommandItemIcon>
-                    <Server className="size-3.5 text-muted-foreground" />
-                  </CommandItemIcon>
-                  <CommandItemText>Brokers</CommandItemText>
-                </CommandItem>
-                <CommandItem
-                  value="nav:schemas"
-                  keywords={['registry', 'avro', 'protobuf']}
-                  className={sdkCommandItemClass}
-                >
-                  <CommandItemIcon>
-                    <Database className="size-3.5 text-muted-foreground" />
-                  </CommandItemIcon>
-                  <CommandItemText>Schema Registry</CommandItemText>
-                </CommandItem>
-                <CommandItem
-                  value="nav:acls"
-                  keywords={['security', 'permissions']}
-                  className={sdkCommandItemClass}
-                >
-                  <CommandItemIcon>
-                    <ShieldCheck className="size-3.5 text-muted-foreground" />
-                  </CommandItemIcon>
-                  <CommandItemText>Access Control Lists</CommandItemText>
-                </CommandItem>
-              </CommandGroup>
+              <PaletteGroup label="Navigation" separated={false}>
+                {NAV_ITEMS.map(({ page, label, icon: Icon, keywords }) => {
+                  const count = navCounts[page]
+                  return (
+                    <PaletteItem
+                      key={page}
+                      value={`nav:${page}`}
+                      keywords={[...keywords]}
+                      icon={<Icon className={iconClass} />}
+                      label={label}
+                      meta={count ? formatNumber(count) : undefined}
+                    />
+                  )
+                })}
+              </PaletteGroup>
             )}
 
             {visibleTopics.length > 0 && (
-              <>
-                <CommandSeparator className="my-1 h-px bg-border" />
-                <CommandGroup>
-                  <CommandGroupLabel className={sdkCommandGroupLabelClass}>
-                    Topics
-                  </CommandGroupLabel>
-                  {visibleTopics.map((topic) => (
-                    <CommandItem
-                      key={topic.name}
-                      value={`topic:${topic.name}`}
-                      keywords={['topic', topic.name]}
-                      className={sdkCommandItemClass}
-                    >
-                      <CommandItemIcon>
-                        <MessageSquare className="size-3.5 text-muted-foreground" />
-                      </CommandItemIcon>
-                      <CommandItemText className="min-w-0 truncate font-mono">
-                        {topic.name}
-                      </CommandItemText>
-                      <span className="ml-auto shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
-                        {topic.partitions}p
-                        {topic.message_count !== null
-                          ? ` · ${formatNumber(topic.message_count)} msgs`
-                          : ''}
-                      </span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              </>
+              <PaletteGroup label="Topics">
+                {visibleTopics.map((topic) => (
+                  <PaletteItem
+                    key={topic.name}
+                    value={`topic:${topic.name}`}
+                    keywords={['topic', topic.name]}
+                    icon={<MessageSquare className={iconClass} />}
+                    label={topic.name}
+                    labelClassName="min-w-0 truncate font-mono"
+                    meta={`${topic.partitions}p${
+                      topic.message_count !== null ? ` · ${formatNumber(topic.message_count)} msgs` : ''
+                    }`}
+                  />
+                ))}
+              </PaletteGroup>
             )}
 
             {sortedGroups.length > 0 && (
-              <>
-                <CommandSeparator className="my-1 h-px bg-border" />
-                <CommandGroup>
-                  <CommandGroupLabel className={sdkCommandGroupLabelClass}>
-                    Consumer Groups
-                  </CommandGroupLabel>
-                  {sortedGroups.map((group) => (
-                    <CommandItem
-                      key={group.id}
-                      value={`group:${group.id}`}
-                      keywords={['consumer', 'group', group.state, group.id]}
-                      className={sdkCommandItemClass}
-                    >
-                      <CommandItemIcon>
-                        <Users className="size-3.5 text-muted-foreground" />
-                      </CommandItemIcon>
-                      <CommandItemText className="min-w-0 truncate font-mono">
-                        {group.id}
-                      </CommandItemText>
-                      <span className="ml-auto shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
-                        {group.state} · lag {formatNumber(group.total_lag)}
-                      </span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              </>
+              <PaletteGroup label="Consumer Groups">
+                {sortedGroups.map((group) => (
+                  <PaletteItem
+                    key={group.id}
+                    value={`group:${group.id}`}
+                    keywords={['consumer', 'group', group.state, group.id]}
+                    icon={<Users className={iconClass} />}
+                    label={group.id}
+                    labelClassName="min-w-0 truncate font-mono"
+                    meta={`${group.state} · lag ${formatNumber(group.total_lag)}`}
+                  />
+                ))}
+              </PaletteGroup>
             )}
 
             {overview && overview.brokers.length > 0 && (
-              <>
-                <CommandSeparator className="my-1 h-px bg-border" />
-                <CommandGroup>
-                  <CommandGroupLabel className={sdkCommandGroupLabelClass}>
-                    Brokers
-                  </CommandGroupLabel>
-                  {overview.brokers.map((broker) => (
-                    <CommandItem
-                      key={broker.nodeId}
-                      value={`broker:${broker.nodeId}`}
-                      keywords={['broker', broker.host, String(broker.nodeId)]}
-                      className={sdkCommandItemClass}
-                    >
-                      <CommandItemIcon>
-                        <Server className="size-3.5 text-muted-foreground" />
-                      </CommandItemIcon>
-                      <CommandItemText className="font-mono">
-                        broker-{broker.nodeId}
-                      </CommandItemText>
-                      <span className="ml-auto font-mono text-[11px] text-muted-foreground">
-                        {broker.host}:{broker.port}
-                      </span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              </>
+              <PaletteGroup label="Brokers">
+                {overview.brokers.map((broker) => (
+                  <PaletteItem
+                    key={broker.nodeId}
+                    value={`broker:${broker.nodeId}`}
+                    keywords={['broker', broker.host, String(broker.nodeId)]}
+                    icon={<Server className={iconClass} />}
+                    label={`broker-${broker.nodeId}`}
+                    labelClassName="font-mono"
+                    meta={`${broker.host}:${broker.port}`}
+                  />
+                ))}
+              </PaletteGroup>
             )}
 
             {clusters && clusters.length > 1 && (
-              <>
-                <CommandSeparator className="my-1 h-px bg-border" />
-                <CommandGroup>
-                  <CommandGroupLabel className={sdkCommandGroupLabelClass}>
-                    Switch Cluster
-                  </CommandGroupLabel>
-                  {clusters
-                    .filter((c) => c.id !== clusterId)
-                    .map((cluster) => (
-                      <CommandItem
-                        key={cluster.id}
-                        value={`cluster:${cluster.id}`}
-                        keywords={['cluster', 'switch', cluster.name]}
-                        className={sdkCommandItemClass}
-                      >
-                        <CommandItemIcon>
-                          <Server className="size-3.5 text-muted-foreground" />
-                        </CommandItemIcon>
-                        <CommandItemText>{cluster.name}</CommandItemText>
-                        <span className="ml-auto font-mono text-[11px] text-muted-foreground">
-                          {cluster.id}
-                        </span>
-                      </CommandItem>
-                    ))}
-                </CommandGroup>
-              </>
+              <PaletteGroup label="Switch Cluster">
+                {otherClusters.map((cluster) => (
+                  <PaletteItem
+                    key={cluster.id}
+                    value={`cluster:${cluster.id}`}
+                    keywords={['cluster', 'switch', cluster.name]}
+                    icon={<Server className={iconClass} />}
+                    label={cluster.name}
+                    meta={cluster.id}
+                  />
+                ))}
+              </PaletteGroup>
             )}
 
-            <CommandSeparator className="my-1 h-px bg-border" />
-            <CommandGroup>
-              <CommandGroupLabel className={sdkCommandGroupLabelClass}>
-                Workspace Actions
-              </CommandGroupLabel>
-              <CommandItem
+            <PaletteGroup label="Workspace Actions">
+              <PaletteItem
                 value="action:toggle-write-mode"
                 keywords={['write', 'read-only', 'lock', 'unlock']}
-                data-agent-confirm={
-                  !writeModeEnabled
-                    ? 'Enables write mode and unlocks mutating Kafka operations for this browser tab'
-                    : undefined
+                confirm={
+                  writeModeEnabled
+                    ? undefined
+                    : 'Enables write mode and unlocks mutating Kafka operations for this browser tab'
                 }
-                className={sdkCommandItemClass}
-              >
-                <CommandItemIcon>
-                  {writeModeEnabled ? (
-                    <Shield className="size-3.5 text-muted-foreground" />
+                icon={
+                  writeModeEnabled ? (
+                    <Shield className={iconClass} />
                   ) : (
                     <ShieldAlert className="size-3.5 text-amber-500" />
-                  )}
-                </CommandItemIcon>
-                <CommandItemText>
-                  {writeModeEnabled
-                    ? 'Switch to Read-only mode'
-                    : 'Enable Write mode'}
-                </CommandItemText>
-              </CommandItem>
-              <CommandItem
-                value="theme:dark"
-                keywords={['theme', 'appearance', 'night']}
-                className={sdkCommandItemClass}
-              >
-                <CommandItemIcon>
-                  <Moon className="size-3.5 text-muted-foreground" />
-                </CommandItemIcon>
-                <CommandItemText>Theme: Dark</CommandItemText>
-              </CommandItem>
-              <CommandItem
-                value="theme:light"
-                keywords={['theme', 'appearance', 'day']}
-                className={sdkCommandItemClass}
-              >
-                <CommandItemIcon>
-                  <Sun className="size-3.5 text-muted-foreground" />
-                </CommandItemIcon>
-                <CommandItemText>Theme: Light</CommandItemText>
-              </CommandItem>
-              <CommandItem
-                value="theme:system"
-                keywords={['theme', 'appearance', 'auto']}
-                className={sdkCommandItemClass}
-              >
-                <CommandItemIcon>
-                  <Monitor className="size-3.5 text-muted-foreground" />
-                </CommandItemIcon>
-                <CommandItemText>Theme: System</CommandItemText>
-              </CommandItem>
-            </CommandGroup>
+                  )
+                }
+                label={writeModeEnabled ? 'Switch to Read-only mode' : 'Enable Write mode'}
+              />
+              {THEME_ITEMS.map(({ theme, label, icon: Icon, keyword }) => (
+                <PaletteItem
+                  key={theme}
+                  value={`theme:${theme}`}
+                  keywords={['theme', 'appearance', keyword]}
+                  icon={<Icon className={iconClass} />}
+                  label={label}
+                />
+              ))}
+            </PaletteGroup>
           </CommandList>
 
           <div className="flex items-center justify-between border-t border-border bg-muted/30 px-3.5 py-2 text-[11px] text-muted-foreground">

@@ -1,11 +1,11 @@
-import { createTestRouter } from '../../test/dom'
+import { createTestRouter } from '#/test/dom'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createAgent } from '@ui-sdk/react/agent'
 import { CommandPalette } from './CommandPalette'
-import { useAppStore } from '../../stores/appStore'
+import { useAppStore } from '#/stores/appStore'
 
 let approveConfirm = false
 const agent = createAgent({

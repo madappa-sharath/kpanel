@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { LagSnapshot } from '../../types/consumer'
+import type { LagSnapshot } from '#/types/consumer'
 import { computeStats, diagnose, evidence, topicVerdicts, type Wait } from './lagStats'
 
 interface Phase {

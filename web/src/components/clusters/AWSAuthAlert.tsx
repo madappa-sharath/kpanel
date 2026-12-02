@@ -1,10 +1,7 @@
-// Inline banner — shown when AWS SSO session is expired for the active cluster.
-
 import { Button } from '@ui-sdk/react/button'
-import { toast } from '@ui-sdk/react/toast'
-import { AlertTriangle, Check, Copy } from 'lucide-react'
-import { useClusterSession } from '../../hooks/useCluster'
-import { useCopyToClipboard } from '#/hooks/useCopyToClipboard'
+import { AlertTriangle } from 'lucide-react'
+import { useClusterSession } from '#/hooks/useCluster'
+import { CopyTextButton } from '#/components/shared/CopyTextButton'
 import { Alert, AlertDescription } from '#/components/ui/alert'
 import { sdkButtonClass } from '#/components/sdk/styles'
 
@@ -13,9 +10,9 @@ interface AWSAuthAlertProps {
   awsProfile: string
 }
 
+/** Banner shown when the AWS SSO session for the active cluster has expired. */
 export function AWSAuthAlert({ clusterId, awsProfile }: AWSAuthAlertProps) {
   const { data: session, refetch, isFetching } = useClusterSession(clusterId)
-  const { copy, isCopied } = useCopyToClipboard()
 
   if (!session || session.valid) return null
 
@@ -35,27 +32,12 @@ export function AWSAuthAlert({ clusterId, awsProfile }: AWSAuthAlertProps) {
             </p>
           </div>
           <div className="flex shrink-0 items-center justify-end gap-1.5">
-            <Button
-              aria-label="Copy AWS SSO login command"
-              onClick={async () => {
-                const ok = await copy(cmd)
-                if (ok) toast.success('SSO login command copied')
-                else toast.error('Could not copy SSO login command')
-              }}
-              className={sdkButtonClass('ghost', 'xs', 'h-7 gap-1')}
-            >
-              {isCopied() ? (
-                <>
-                  <Check className="size-3" aria-hidden="true" />
-                  Copied
-                </>
-              ) : (
-                <>
-                  <Copy className="size-3" aria-hidden="true" />
-                  Copy
-                </>
-              )}
-            </Button>
+            <CopyTextButton
+              text={cmd}
+              label="Copy AWS SSO login command"
+              what="SSO login command"
+              className="h-7 gap-1"
+            />
             <Button
               aria-label="Retry AWS SSO session check"
               pendingAnnouncement="Checking AWS SSO session"

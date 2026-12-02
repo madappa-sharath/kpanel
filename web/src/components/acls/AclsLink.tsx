@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { ShieldCheck } from 'lucide-react'
-import { useAcls } from '../../hooks/useAcls'
-import { useClusters } from '../../hooks/useCluster'
+import { useAcls } from '#/hooks/useAcls'
+import { useClusters } from '#/hooks/useCluster'
 import { sdkButtonClass } from '#/components/sdk/styles'
 
 interface AclsLinkProps {

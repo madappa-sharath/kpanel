@@ -1,4 +1,4 @@
-import type { ClusterColor } from '../types/cluster'
+import type { ClusterColor } from '#/types/cluster'
 
 export const CLUSTER_COLORS: { value: ClusterColor; label: string }[] = [
   { value: 'none', label: 'None' },

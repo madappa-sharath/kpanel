@@ -1,37 +1,59 @@
-// Screen-2: Settings / Preferences
-
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Button } from '@ui-sdk/react/button'
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from '@ui-sdk/react/segmented-control'
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
 import { toast } from '@ui-sdk/react/toast'
-import { ArrowRight, KeyRound, Monitor, Moon, Pencil, Plus, Sun, Trash2 } from 'lucide-react'
-import { ConfirmModal } from '../../components/shared/ConfirmModal'
-import { StatusBadge } from '../../components/shared/StatusBadge'
-import { ClusterForm } from '../../components/clusters/ClusterForm'
-import { AWSContextCard } from '../../components/clusters/AWSContextCard'
-import { useClusters } from '../../hooks/useCluster'
-import { useDeleteCluster } from '../../hooks/useClusterConnection'
-import { useAppStore } from '../../stores/appStore'
+import { KeyRound, Monitor, Moon, Plus, Sun } from 'lucide-react'
+import { ConfirmModal } from '#/components/shared/ConfirmModal'
+import { FilterTabs } from '#/components/shared/FilterTabs'
+import { ClusterForm } from '#/components/clusters/ClusterForm'
+import { AWSContextCard } from '#/components/clusters/AWSContextCard'
+import { SavedClusterRow, useDeleteClusterWithToast } from '#/components/clusters/SavedClusterRow'
+import { useClusters } from '#/hooks/useCluster'
+import { useAppStore, type Theme } from '#/stores/appStore'
 import { Skeleton } from '#/components/ui/skeleton'
-import {
-  sdkButtonClass,
-  sdkSegmentedClass,
-  sdkSegmentedIndicatorClass,
-  sdkSegmentedItemClass,
-  sdkSwitchClass,
-  sdkSwitchThumbClass,
-} from '#/components/sdk/styles'
-import { clusterColorStyles, normalizeClusterColor } from '../../lib/clusterColors'
-import { cn } from '../../lib/utils'
-import type { Cluster } from '../../types/cluster'
+import { sdkButtonClass, sdkSwitchClass, sdkSwitchThumbClass } from '#/components/sdk/styles'
+import { cn } from '#/lib/utils'
+import type { Cluster } from '#/types/cluster'
 
-type Theme = 'light' | 'dark' | 'system'
+const cardHeaderClass =
+  'border-b border-border bg-muted/35 px-5 py-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground'
+
+const THEME_OPTIONS = (
+  [
+    { value: 'light', label: 'Light', icon: Sun },
+    { value: 'dark', label: 'Dark', icon: Moon },
+    { value: 'system', label: 'System', icon: Monitor },
+  ] as const
+).map(({ value, label, icon: Icon }) => ({
+  value: value as Theme,
+  label: (
+    <>
+      <Icon className="size-3.5" aria-hidden="true" />
+      {label}
+    </>
+  ),
+}))
+
+function SettingRow({
+  title,
+  description,
+  children,
+}: {
+  title: string
+  description: string
+  children: ReactNode
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+      <div>
+        <p className="text-sm font-medium text-foreground">{title}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+      </div>
+      {children}
+    </div>
+  )
+}
 
 export interface SettingsViewProps {
   clusters?: Cluster[]
@@ -43,8 +65,8 @@ export interface SettingsViewProps {
   onConnect: (id: string) => void
   onEdit: (id: string) => void
   onDelete: (cluster: Cluster) => void
-  renderAwsCard?: React.ReactNode
-  renderAddForm?: (handlers: { onSuccess: () => void; onCancel: () => void }) => React.ReactNode
+  renderAwsCard?: ReactNode
+  renderAddForm?: (handlers: { onSuccess: () => void; onCancel: () => void }) => ReactNode
 }
 
 export function SettingsView({
@@ -73,58 +95,32 @@ export function SettingsView({
       </div>
 
       <div className="flex flex-col gap-4">
-        {/* Preferences */}
         <section className="rounded-xl border border-border bg-card">
-          <div className="border-b border-border bg-muted/35 px-5 py-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Preferences
-          </div>
+          <div className={cardHeaderClass}>Preferences</div>
           <div className="divide-y divide-border px-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 py-4">
-              <div>
-                <p className="text-sm font-medium text-foreground">Appearance</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  Choose light, dark, or match your system setting
-                </p>
-              </div>
-              <SegmentedControl
-                aria-label="Theme preference"
+            <SettingRow
+              title="Appearance"
+              description="Choose light, dark, or match your system setting"
+            >
+              <FilterTabs
+                label="Theme preference"
                 value={theme}
-                onValueChange={(v) => {
-                  if (v) onThemeChange(v as Theme)
-                }}
-                className={sdkSegmentedClass}
-              >
-                <SegmentedControlIndicator className={sdkSegmentedIndicatorClass} />
-                <SegmentedControlItem value="light" className={sdkSegmentedItemClass}>
-                  <Sun className="size-3.5" aria-hidden="true" />
-                  Light
-                </SegmentedControlItem>
-                <SegmentedControlItem value="dark" className={sdkSegmentedItemClass}>
-                  <Moon className="size-3.5" aria-hidden="true" />
-                  Dark
-                </SegmentedControlItem>
-                <SegmentedControlItem value="system" className={sdkSegmentedItemClass}>
-                  <Monitor className="size-3.5" aria-hidden="true" />
-                  System
-                </SegmentedControlItem>
-              </SegmentedControl>
-            </div>
+                onValueChange={onThemeChange}
+                options={THEME_OPTIONS}
+              />
+            </SettingRow>
 
-            <div className="flex items-center justify-between gap-3 py-4">
-              <div>
-                <p className="text-sm font-medium text-foreground">Write mode</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  Unlock mutating operations (create, delete, produce, reset offsets, edit configs)
-                  for this browser tab
-                </p>
-              </div>
+            <SettingRow
+              title="Write mode"
+              description="Unlock mutating operations (create, delete, produce, reset offsets, edit configs) for this browser tab"
+            >
               <Switch
                 aria-label="Enable write mode"
                 checked={writeModeEnabled}
                 data-agent-confirm={
-                  !writeModeEnabled
-                    ? 'Enables write mode and unlocks mutating Kafka operations for this browser tab'
-                    : undefined
+                  writeModeEnabled
+                    ? undefined
+                    : 'Enables write mode and unlocks mutating Kafka operations for this browser tab'
                 }
                 onCheckedChange={(next) => {
                   onWriteModeChange(next)
@@ -137,14 +133,12 @@ export function SettingsView({
               >
                 <SwitchThumb className={sdkSwitchThumbClass} />
               </Switch>
-            </div>
+            </SettingRow>
           </div>
         </section>
 
-        {/* AWS MSK Discovery */}
         {renderAwsCard}
 
-        {/* Saved Clusters */}
         <section className="overflow-hidden rounded-xl border border-border bg-card">
           <div className="flex items-center justify-between border-b border-border bg-muted/35 px-5 py-2.5">
             <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -176,12 +170,13 @@ export function SettingsView({
           ) : clusters && clusters.length > 0 ? (
             <div className="divide-y divide-border">
               {clusters.map((c) => (
-                <ClusterRow
+                <SavedClusterRow
                   key={c.id}
                   cluster={c}
-                  connectTo={onConnect}
-                  editCluster={onEdit}
-                  deleteCluster={setConfirm}
+                  onConnect={onConnect}
+                  onEdit={onEdit}
+                  onDelete={setConfirm}
+                  className="px-5"
                 />
               ))}
             </div>
@@ -207,7 +202,6 @@ export function SettingsView({
           )}
         </section>
 
-        {/* Credentials & About */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <section className="rounded-xl border border-border bg-card p-5">
             <div className="mb-2 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -247,9 +241,7 @@ export function SettingsView({
         confirmLabel="Delete cluster"
         destructive
         onConfirm={() => {
-          if (confirmDelete) {
-            onDelete(confirmDelete)
-          }
+          if (confirmDelete) onDelete(confirmDelete)
           setConfirm(null)
         }}
         onCancel={() => setConfirm(null)}
@@ -258,73 +250,10 @@ export function SettingsView({
   )
 }
 
-function ClusterRow({
-  cluster,
-  connectTo,
-  editCluster,
-  deleteCluster,
-}: {
-  cluster: Cluster
-  connectTo: (id: string) => void
-  editCluster: (id: string) => void
-  deleteCluster: (cluster: Cluster) => void
-}) {
-  const color = normalizeClusterColor(cluster.color)
-
-  return (
-    <div className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-muted/35">
-      {color !== 'none' && (
-        <div className={cn('size-2 shrink-0 rounded-full', clusterColorStyles[color].dot)} />
-      )}
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="truncate text-sm font-medium text-foreground">{cluster.name}</span>
-          {cluster.platform === 'aws' && <StatusBadge variant="msk" label="MSK" />}
-        </div>
-        <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
-          {cluster.brokers.join(', ')}
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        <Button
-          aria-label={`Connect to ${cluster.name}`}
-          onClick={() => connectTo(cluster.id)}
-          className={sdkButtonClass(
-            'outline',
-            'xs',
-            'border-amber-500/35 bg-amber-500/8 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300',
-          )}
-        >
-          Connect
-          <ArrowRight className="size-3" aria-hidden="true" />
-        </Button>
-        <Button
-          aria-label={`Edit ${cluster.name}`}
-          onClick={() => editCluster(cluster.id)}
-          className={sdkButtonClass('ghost', 'xs', 'size-7 p-0')}
-        >
-          <Pencil className="size-3.5" aria-hidden="true" />
-        </Button>
-        <Button
-          aria-label={`Delete ${cluster.name}`}
-          onClick={() => deleteCluster(cluster)}
-          className={sdkButtonClass(
-            'ghost',
-            'xs',
-            'size-7 p-0 text-muted-foreground hover:text-destructive',
-          )}
-        >
-          <Trash2 className="size-3.5" aria-hidden="true" />
-        </Button>
-      </div>
-    </div>
-  )
-}
-
 export function SettingsPage() {
   const navigate = useNavigate()
   const { data: clusters, isLoading } = useClusters()
-  const { mutate: deleteCluster } = useDeleteCluster()
+  const deleteCluster = useDeleteClusterWithToast()
   const setActive = useAppStore((s) => s.setActiveCluster)
   const theme = useAppStore((s) => s.theme)
   const setTheme = useAppStore((s) => s.setTheme)
@@ -349,18 +278,7 @@ export function SettingsPage() {
         setActive(id)
         navigate({ to: '/clusters/$clusterId/settings', params: { clusterId: id } })
       }}
-      onDelete={(cluster) =>
-        deleteCluster(cluster.id, {
-          onSuccess: () => {
-            toast.success('Cluster removed', { description: cluster.name })
-          },
-          onError: (err) => {
-            toast.error('Failed to remove cluster', {
-              description: (err as Error).message,
-            })
-          },
-        })
-      }
+      onDelete={deleteCluster}
       renderAwsCard={<AWSContextCard defaultExpanded={!clusters || clusters.length === 0} />}
       renderAddForm={({ onSuccess, onCancel }) => (
         <ClusterForm onSuccess={onSuccess} onCancel={onCancel} />

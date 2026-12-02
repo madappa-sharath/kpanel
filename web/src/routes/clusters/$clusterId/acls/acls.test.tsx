@@ -1,10 +1,10 @@
-import { createTestRouter } from '../../../../test/dom'
+import { createTestRouter } from '#/test/dom'
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { cleanup, render, screen } from '@testing-library/react'
 import { createAgent } from '@ui-sdk/react/agent'
 import { AclsView } from './index'
-import { useAppStore } from '../../../../stores/appStore'
-import type { AclBinding } from '../../../../types/acl'
+import { useAppStore } from '#/stores/appStore'
+import type { AclBinding } from '#/types/acl'
 
 afterEach(() => {
   cleanup()

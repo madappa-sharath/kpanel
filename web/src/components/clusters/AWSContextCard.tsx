@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@ui-sdk/react/button'
 import {
@@ -12,28 +12,160 @@ import {
 } from '@ui-sdk/react/command'
 import { Input } from '@ui-sdk/react/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@ui-sdk/react/popover'
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from '@ui-sdk/react/segmented-control'
 import { toast } from '@ui-sdk/react/toast'
-import { Check, ChevronsUpDown, Cloud, Copy, RefreshCw, Search } from 'lucide-react'
-import { api } from '../../lib/api'
-import { queryKeys } from '../../lib/queryKeys'
-import { cn } from '../../lib/utils'
-import { useCopyToClipboard } from '#/hooks/useCopyToClipboard'
+import { Check, ChevronsUpDown, Cloud, RefreshCw, Search } from 'lucide-react'
+import { api } from '#/lib/api'
+import { queryKeys } from '#/lib/queryKeys'
+import { cn, pluralize } from '#/lib/utils'
+import { CopyTextButton } from '#/components/shared/CopyTextButton'
+import { FilterTabs } from '#/components/shared/FilterTabs'
 import { Badge } from '#/components/ui/badge'
+import type { MSKCluster } from '#/types/cluster'
 import { Skeleton } from '#/components/ui/skeleton'
 import {
   sdkButtonClass,
   sdkCommandItemClass,
   sdkPopoverContentClass,
-  sdkSegmentedClass,
-  sdkSegmentedIndicatorClass,
   sdkSegmentedItemClass,
   sdkStandaloneInputClass,
 } from '#/components/sdk/styles'
+
+type NetworkAccess = 'private' | 'public'
+
+interface ProfileSelectorProps {
+  /** Profile the server resolved, shown as the current value. */
+  current: string
+  profiles: string[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onSelect: (profile: string) => void
+  compact?: boolean
+}
+
+/** Searchable profile picker, or a plain badge when ~/.aws/config lists no profiles. */
+function ProfileSelector({
+  current,
+  profiles,
+  open,
+  onOpenChange,
+  onSelect,
+  compact = false,
+}: ProfileSelectorProps) {
+  if (profiles.length === 0) {
+    return (
+      <Badge variant="outline" className={cn('font-mono', compact ? 'px-1.5 py-0 text-xs' : 'text-xs')}>
+        {current}
+      </Badge>
+    )
+  }
+
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger
+        aria-label="AWS profile"
+        onClick={(e) => e.stopPropagation()}
+        className={sdkButtonClass(
+          'outline',
+          'xs',
+          cn('justify-between gap-1.5 font-mono', compact ? 'h-6 px-1.5 text-xs' : 'h-7 w-36 text-xs'),
+        )}
+      >
+        <span className="truncate">{current}</span>
+        <ChevronsUpDown className="size-3 shrink-0 opacity-50" aria-hidden="true" />
+      </PopoverTrigger>
+      <PopoverContent align="start" sideOffset={6} className={cn(sdkPopoverContentClass, 'w-56 p-0')}>
+        <PopoverTitle className="sr-only">Select AWS profile</PopoverTitle>
+        <Command onAction={onSelect} className="flex flex-col">
+          <div className="flex items-center gap-2 border-b border-border px-2.5 py-1.5">
+            <Search className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <CommandInput
+              aria-label="Search AWS profile"
+              placeholder="Search profile…"
+              className="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground outline-none"
+            />
+          </div>
+          <CommandList className="max-h-56 overflow-y-auto p-1">
+            <CommandEmpty>
+              {(state) =>
+                state.empty ? (
+                  <p className="py-4 text-center text-xs text-muted-foreground">No matching profile.</p>
+                ) : null
+              }
+            </CommandEmpty>
+            <CommandGroup>
+              {profiles.map((profile) => (
+                <CommandItem key={profile} value={profile} className={cn(sdkCommandItemClass, 'font-mono')}>
+                  <Check
+                    className={cn('size-3 shrink-0', current === profile ? 'opacity-100' : 'opacity-0')}
+                    aria-hidden="true"
+                  />
+                  <CommandItemText className="truncate">{profile}</CommandItemText>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function DiscoveredClusterRow({
+  cluster,
+  access,
+  onAccessChange,
+  isImporting,
+  onImport,
+}: {
+  cluster: MSKCluster
+  access: NetworkAccess
+  onAccessChange: (access: NetworkAccess) => void
+  isImporting: boolean
+  onImport: () => void
+}) {
+  const hasPublic = cluster.publicBrokers && cluster.publicBrokers.length > 0
+  const brokerCount = access === 'public' ? cluster.publicBrokers.length : cluster.brokers.length
+
+  return (
+    <div className="space-y-2 border-b px-4 py-3 last:border-b-0">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-medium text-foreground">{cluster.name}</div>
+          <div className="text-xs text-muted-foreground">
+            {cluster.region} · {brokerCount} {pluralize(brokerCount, 'broker')}
+          </div>
+        </div>
+        <Badge variant="outline" className="shrink-0 text-xs">
+          {cluster.state}
+        </Badge>
+        <Button
+          aria-label={`Import ${cluster.name}`}
+          disabled={isImporting}
+          onClick={onImport}
+          className={sdkButtonClass('outline', 'xs', 'h-7 shrink-0')}
+        >
+          {isImporting ? 'Importing…' : 'Import'}
+        </Button>
+      </div>
+
+      {hasPublic && (
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground">Connect via</span>
+          <FilterTabs
+            label={`Network access for ${cluster.name}`}
+            value={access}
+            onValueChange={onAccessChange}
+            itemClassName={cn(sdkSegmentedItemClass, 'h-6 px-2.5')}
+            options={[
+              { value: 'private', label: 'VPC' },
+              { value: 'public', label: 'Public' },
+            ]}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
 
 interface AWSContextCardProps {
   defaultExpanded?: boolean
@@ -46,9 +178,8 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
   // null = use env-derived AWS_PROFILE; string = user picked from dropdown
   const [profileOverride, setProfileOverride] = useState<string | null>(null)
   const [profilePickerOpen, setProfilePickerOpen] = useState(false)
-  const [accessMode, setAccessMode] = useState<Record<string, 'private' | 'public'>>({})
+  const [accessMode, setAccessMode] = useState<Record<string, NetworkAccess>>({})
   const [importError, setImportError] = useState<string | null>(null)
-  const { copy, isCopied } = useCopyToClipboard()
   const queryClient = useQueryClient()
 
   // Profiles defined in ~/.aws/config — empty when the file doesn't exist.
@@ -85,7 +216,7 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
   })
 
   const { mutate: importCluster, isPending: isImporting, variables: importingArgs } = useMutation({
-    mutationFn: ({ arn, access }: { arn: string; access: 'private' | 'public' }) =>
+    mutationFn: ({ arn, access }: { arn: string; access: NetworkAccess }) =>
       api.msk.import(arn, access, effectiveProfile),
     onSuccess: (_data, vars) => {
       setImportError(null)
@@ -110,83 +241,12 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
     queryClient.removeQueries({ queryKey: ['msk', 'clusters'] })
   }
 
-  function getAccess(arn: string) {
-    return accessMode[arn] ?? 'private'
-  }
-
-  function ProfileSelector({ compact = false }: { compact?: boolean }) {
-    const current = ctx?.profile ?? '—'
-    if (profiles.length === 0) {
-      return (
-        <Badge
-          variant="outline"
-          className={cn('font-mono', compact ? 'px-1.5 py-0 text-xs' : 'text-xs')}
-        >
-          {current}
-        </Badge>
-      )
-    }
-    return (
-      <Popover open={profilePickerOpen} onOpenChange={setProfilePickerOpen}>
-        <PopoverTrigger
-          aria-label="AWS profile"
-          onClick={(e) => e.stopPropagation()}
-          className={sdkButtonClass(
-            'outline',
-            'xs',
-            cn(
-              'justify-between gap-1.5 font-mono',
-              compact ? 'h-6 px-1.5 text-xs' : 'h-7 w-36 text-xs',
-            ),
-          )}
-        >
-          <span className="truncate">{current}</span>
-          <ChevronsUpDown className="size-3 shrink-0 opacity-50" aria-hidden="true" />
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          sideOffset={6}
-          className={cn(sdkPopoverContentClass, 'w-56 p-0')}
-        >
-          <PopoverTitle className="sr-only">Select AWS profile</PopoverTitle>
-          <Command onAction={handleProfileChange} className="flex flex-col">
-            <div className="flex items-center gap-2 border-b border-border px-2.5 py-1.5">
-              <Search className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <CommandInput
-                aria-label="Search AWS profile"
-                placeholder="Search profile…"
-                className="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground outline-none"
-              />
-            </div>
-            <CommandList className="max-h-56 overflow-y-auto p-1">
-              <CommandEmpty>
-                {(state) =>
-                  state.empty ? (
-                    <p className="py-4 text-center text-xs text-muted-foreground">
-                      No matching profile.
-                    </p>
-                  ) : null
-                }
-              </CommandEmpty>
-              <CommandGroup>
-                {profiles.map((p) => (
-                  <CommandItem key={p} value={p} className={cn(sdkCommandItemClass, 'font-mono')}>
-                    <Check
-                      className={cn(
-                        'size-3 shrink-0',
-                        current === p ? 'opacity-100' : 'opacity-0',
-                      )}
-                      aria-hidden="true"
-                    />
-                    <CommandItemText className="truncate">{p}</CommandItemText>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
-    )
+  const profileSelectorProps = {
+    current: ctx?.profile ?? '—',
+    profiles,
+    open: profilePickerOpen,
+    onOpenChange: setProfilePickerOpen,
+    onSelect: handleProfileChange,
   }
 
   if (isLoading) {
@@ -221,7 +281,7 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
       <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5">
         <Cloud className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="text-xs text-muted-foreground">AWS MSK</span>
-        <ProfileSelector compact />
+        <ProfileSelector compact {...profileSelectorProps} />
         <span className="truncate text-xs text-muted-foreground/60">
           {ctx.valid ? ctx.account : 'credentials inactive'}
         </span>
@@ -258,7 +318,7 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
         {/* Disabled rather than hidden, so controls keep their position across credential states. */}
         <div className="flex flex-wrap items-end gap-2">
           <FieldBox label="Profile">
-            <ProfileSelector />
+            <ProfileSelector {...profileSelectorProps} />
           </FieldBox>
           <FieldBox label="Region">
             <Input
@@ -299,27 +359,12 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
             <code className="rounded bg-muted px-1 py-0.5 font-mono text-foreground">
               {ctx.recovery}
             </code>
-            <Button
-              aria-label="Copy AWS recovery command"
-              onClick={async () => {
-                const ok = await copy(ctx.recovery!)
-                if (ok) toast.success('Command copied')
-                else toast.error('Could not copy command')
-              }}
-              className={sdkButtonClass('ghost', 'xs', 'h-5 gap-1 px-1.5 text-xs')}
-            >
-              {isCopied() ? (
-                <>
-                  <Check className="size-3" aria-hidden="true" />
-                  Copied
-                </>
-              ) : (
-                <>
-                  <Copy className="size-3" aria-hidden="true" />
-                  Copy
-                </>
-              )}
-            </Button>
+            <CopyTextButton
+              text={ctx.recovery}
+              label="Copy AWS recovery command"
+              what="command"
+              className="h-5 gap-1 px-1.5 text-xs"
+            />
           </p>
         ) : (
           <p className="text-xs text-amber-600 dark:text-amber-400">
@@ -343,61 +388,17 @@ export function AWSContextCard({ defaultExpanded = false }: AWSContextCardProps)
 
       {mskClusters && mskClusters.length > 0 && (
         <div className="border-t border-border">
-          {mskClusters.map((c) => {
-            const hasPublic = c.publicBrokers && c.publicBrokers.length > 0
-            const access = getAccess(c.arn)
-            const isThisImporting = isImporting && importingArgs?.arn === c.arn
-            const brokerCount = access === 'public' ? c.publicBrokers.length : c.brokers.length
-
+          {mskClusters.map((cluster) => {
+            const access = accessMode[cluster.arn] ?? 'private'
             return (
-              <div key={c.arn} className="space-y-2 border-b px-4 py-3 last:border-b-0">
-                <div className="flex items-center gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium text-foreground">{c.name}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {c.region} · {brokerCount} broker{brokerCount !== 1 ? 's' : ''}
-                    </div>
-                  </div>
-                  <Badge variant="outline" className="shrink-0 text-xs">
-                    {c.state}
-                  </Badge>
-                  <Button
-                    aria-label={`Import ${c.name}`}
-                    disabled={isThisImporting}
-                    onClick={() => importCluster({ arn: c.arn, access })}
-                    className={sdkButtonClass('outline', 'xs', 'h-7 shrink-0')}
-                  >
-                    {isThisImporting ? 'Importing…' : 'Import'}
-                  </Button>
-                </div>
-
-                {hasPublic && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-muted-foreground">Connect via</span>
-                    <SegmentedControl
-                      aria-label={`Network access for ${c.name}`}
-                      value={access}
-                      onValueChange={(next) => {
-                        if (next) {
-                          setAccessMode((s) => ({
-                            ...s,
-                            [c.arn]: next as 'private' | 'public',
-                          }))
-                        }
-                      }}
-                      className={sdkSegmentedClass}
-                    >
-                      <SegmentedControlIndicator className={sdkSegmentedIndicatorClass} />
-                      <SegmentedControlItem value="private" className={cn(sdkSegmentedItemClass, 'h-6 px-2.5')}>
-                        VPC
-                      </SegmentedControlItem>
-                      <SegmentedControlItem value="public" className={cn(sdkSegmentedItemClass, 'h-6 px-2.5')}>
-                        Public
-                      </SegmentedControlItem>
-                    </SegmentedControl>
-                  </div>
-                )}
-              </div>
+              <DiscoveredClusterRow
+                key={cluster.arn}
+                cluster={cluster}
+                access={access}
+                onAccessChange={(next) => setAccessMode((s) => ({ ...s, [cluster.arn]: next }))}
+                isImporting={isImporting && importingArgs?.arn === cluster.arn}
+                onImport={() => importCluster({ arn: cluster.arn, access })}
+              />
             )
           })}
         </div>
@@ -429,7 +430,7 @@ function RecheckButton({
   )
 }
 
-function FieldBox({ label, children }: { label: string; children: React.ReactNode }) {
+function FieldBox({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="space-y-1">
       <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">

@@ -1,4 +1,4 @@
-import '../../../test/dom'
+import '#/test/dom'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {

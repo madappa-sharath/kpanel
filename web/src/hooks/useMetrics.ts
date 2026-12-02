@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { api } from '../lib/api'
-import { queryKeys } from '../lib/queryKeys'
-import type { TimeRange } from '../components/metrics/TimeRangePicker'
+import { api } from '#/lib/api'
+import { queryKeys } from '#/lib/queryKeys'
+import type { TimeRange } from '#/components/metrics/TimeRangePicker'
 
 const FIVE_MINUTES = 5 * 60 * 1000
 

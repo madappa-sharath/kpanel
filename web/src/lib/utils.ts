@@ -46,3 +46,8 @@ export function slugify(s: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
 }
+
+/** `pluralize(1, 'broker')` → "broker", `pluralize(2, 'broker')` → "brokers". */
+export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
+  return count === 1 ? singular : plural
+}

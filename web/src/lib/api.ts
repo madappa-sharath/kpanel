@@ -1,6 +1,6 @@
-import type { VersionInfo } from '../types/version'
-import type { Cluster, SessionStatus, AWSContext, MSKCluster, AddClusterRequest, UpdateClusterRequest } from '../types/cluster'
-import type { MetricsResponse } from '../types/metrics'
+import type { VersionInfo } from '#/types/version'
+import type { Cluster, SessionStatus, AWSContext, MSKCluster, AddClusterRequest, UpdateClusterRequest } from '#/types/cluster'
+import type { MetricsResponse } from '#/types/metrics'
 import type {
   Topic,
   TopicDetail,
@@ -12,10 +12,10 @@ import type {
   UpdateTopicPartitionsRequest,
   SearchRequest,
   SearchResponse,
-} from '../types/topic'
-import type { ConsumerGroup, GroupDetail, LagHistory, ResetOffsetsRequest, ResetOffsetsResult } from '../types/consumer'
-import type { Broker, ClusterStatus, ClusterOverview } from '../types/broker'
-import type { AclBinding, AclResultsResponse } from '../types/acl'
+} from '#/types/topic'
+import type { ConsumerGroup, GroupDetail, LagHistory, ResetOffsetsRequest, ResetOffsetsResult } from '#/types/consumer'
+import type { Broker, ClusterStatus, ClusterOverview } from '#/types/broker'
+import type { AclBinding, AclResultsResponse } from '#/types/acl'
 
 const BASE = '/api'
 

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../lib/api'
-import { queryKeys } from '../lib/queryKeys'
-import type { CreateTopicRequest, ProduceMessageRequest, UpdateTopicPartitionsRequest } from '../types/topic'
+import { api } from '#/lib/api'
+import { queryKeys } from '#/lib/queryKeys'
+import type { CreateTopicRequest, ProduceMessageRequest, UpdateTopicPartitionsRequest } from '#/types/topic'
 
 export function useTopics(clusterId: string) {
   return useQuery({

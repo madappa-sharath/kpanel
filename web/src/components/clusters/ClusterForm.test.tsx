@@ -1,10 +1,10 @@
-import '../../test/dom'
+import '#/test/dom'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen } from '@testing-library/react'
 import { createAgent } from '@ui-sdk/react/agent'
 import { ClusterForm } from './ClusterForm'
-import type { Cluster } from '../../types/cluster'
+import type { Cluster } from '#/types/cluster'
 
 afterEach(() => {
   cleanup()

@@ -45,21 +45,26 @@ src/
 │   ├── agent.ts          — createAgent + registerTools (WebMCP)
 │   ├── api.ts            — typed fetch wrappers for all API endpoints
 │   ├── queryKeys.ts      — TanStack Query key factory
-│   └── utils.ts          — cn() (clsx + twMerge), formatNumber, formatBytes, slugify
+│   ├── acls.ts           — ACL labels, presets, binding descriptions, resource matching
+│   └── utils.ts          — cn() (clsx + twMerge), formatNumber, formatBytes, pluralize, slugify
 ├── stores/
 │   └── appStore.ts       — zustand: activeClusterId, theme, writeModeEnabled, list filters
 ├── hooks/                — useCluster, useTopics, useConsumerGroups, useBrokers, useAcls, useMetrics, useCopyToClipboard
 ├── components/
 │   ├── sdk/              — shared @ui-sdk Tailwind class helpers (styles.ts) and Toaster
-│   ├── ui/               — pure CSS/HTML presentational primitives (alert, badge, skeleton, table)
+│   ├── ui/               — pure CSS/HTML presentational primitives (alert, badge, error-banner, pill,
+│   │                       section-title, skeleton, table)
 │   ├── shell/            — AppShell, Sidebar, Header, ClusterSwitcher, CommandPalette, UpdateBanner
-│   ├── shared/           — DataTable, StatusBadge, PageHeader, EmptyState, ConfirmModal, WriteModeControl, ErrorBoundary
-│   ├── clusters/         — ClusterForm, AWSContextCard, AWSAuthAlert
-│   ├── topics/           — TopicTable, TopicQuickDrawer, CreateTopicModal, IncreasePartitionsModal, DeleteTopicModal,
-│   │                       ProduceMessageModal, MessageBrowser, MessageSearch, MessageList
-│   ├── consumer-groups/  — GroupTable, GroupQuickDrawer, LagChart, ResetOffsetsModal
-│   ├── acls/             — CreateAclModal, IamAclNotice, AclsLink
-│   └── metrics/          — MetricsChart, MetricsErrorBanner, TimeRangePicker
+│   ├── shared/           — reusable building blocks (see "Shared building blocks" below)
+│   ├── dashboard/        — cluster home page sections; configRules.ts and clusterHealth.ts hold the logic
+│   ├── brokers/          — BrokerTable, brokerList.ts (summary/filter/sort), useCopyBrokerAddress
+│   ├── clusters/         — ClusterForm (add wizard), EditClusterForm, ClusterFormFields, clusterFormState.ts,
+│   │                       SavedClusterRow, AWSContextCard, AWSAuthAlert
+│   ├── topics/           — TopicTable, topicList.ts, TopicQuickDrawer, Create/IncreasePartitions/Delete/Produce
+│   │                       modals, MessageBrowser, MessageSearch, MessageList, MessageInspector, StartPoint
+│   ├── consumer-groups/  — GroupTable, groupList.ts, GroupQuickDrawer, ResetOffsetsModal, SessionHistory, lagStats.ts
+│   ├── acls/             — AclTable, AclErrorState, CreateAclModal, IamAclNotice, AclsLink
+│   └── metrics/          — MetricsChart, MetricsSection, MetricsErrorBanner, TimeRangePicker
 └── routes/
     ├── welcome.tsx
     ├── settings/index.tsx
@@ -128,7 +133,24 @@ callbackRef.current = () => doSomething()
 - Style primitives using the shared helpers in `src/components/sdk/styles.ts`.
 - Give every interactive control a unique accessible name so keyboard navigation and `createAgent().snapshot()` work cleanly.
 - Gate write-mode unlock controls and mutating/destructive Kafka actions with `data-agent-confirm`.
-- Keep `src/components/ui/` strictly for zero-dependency presentational HTML/CSS primitives (`alert`, `badge`, `skeleton`, `table`). Do not re-introduce Radix UI or shadcn wrappers.
+- Keep `src/components/ui/` strictly for zero-dependency presentational HTML/CSS primitives (`alert`, `badge`, `error-banner`, `pill`, `section-title`, `skeleton`, `table`). Do not re-introduce Radix UI or shadcn wrappers.
+
+### Shared building blocks (`src/components/shared/`)
+Reach for these before composing raw `@ui-sdk` parts for the same job:
+
+| Component | Use for |
+|---|---|
+| `Page`, `PageHeader` (`PageHeader.tsx`) | Page container and the title / summary / actions header of list pages |
+| `DetailHeader`, `FactsBar`, `Fact`, `CopyNameButton`, `EnableWritesButton`, `sectionTabClass` | Topic and consumer group detail layouts |
+| `StatGrid`, `StatCard` | Four-up summary cards on list pages |
+| `SearchField`, `FilterTabs`, `OptionSelect`, `SwitchField` | Toolbar controls |
+| `TableSkeleton`, `ListPagination` (+ `paginate`) | Table loading state and paging |
+| `RowActions` | Quick-inspect button and "…" menu at the end of a table row |
+| `QuickDrawer`, `DrawerStat`, `DrawerSection`, `DrawerList` | Right-side preview drawers |
+| `DialogHeader`, `NumberStepper` | Dialog title row and − / + number inputs |
+| `RefreshButton`, `CopyStateIcon`, `CopyTextButton` | Refresh with pending spinner; copy feedback |
+
+Keep sorting, filtering and summary logic in plain `.ts` modules next to the components that use them (`topicList.ts`, `groupList.ts`, `brokerList.ts`, `configRules.ts`) so it can be unit tested without rendering.
 
 ### Never use
 - Inline `style={{ ... }}` with arbitrary values — use Tailwind classes

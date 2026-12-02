@@ -1,4 +1,4 @@
-import { createTestRouter } from '../../../../test/dom'
+import { createTestRouter } from '#/test/dom'
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { useState } from 'react'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
@@ -7,9 +7,9 @@ import { createAgent } from '@ui-sdk/react/agent'
 import { TopicsView } from './index'
 import { TopicPartitionsView } from './$topicName/partitions'
 import { TopicConfigView } from './$topicName/config'
-import { DeleteTopicDialogView } from '../../../../components/topics/DeleteTopicModal'
-import type { TopicListState } from '../../../../stores/appStore'
-import type { Topic, TopicDetail } from '../../../../types/topic'
+import { DeleteTopicDialogView } from '#/components/topics/DeleteTopicModal'
+import type { TopicListState } from '#/stores/appStore'
+import type { Topic, TopicDetail } from '#/types/topic'
 
 afterEach(() => {
   cleanup()

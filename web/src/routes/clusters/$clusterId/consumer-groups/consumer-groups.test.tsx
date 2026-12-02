@@ -1,4 +1,4 @@
-import { createTestRouter } from '../../../../test/dom'
+import { createTestRouter } from '#/test/dom'
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { useState } from 'react'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
@@ -7,14 +7,14 @@ import { createAgent } from '@ui-sdk/react/agent'
 import { ConsumerGroupsView } from './index'
 import { GroupMembersView } from './$groupId/members'
 import { GroupOffsetsView } from './$groupId/offsets'
-import { ResetOffsetsDialogView } from '../../../../components/consumer-groups/ResetOffsetsModal'
-import type { GroupListState } from '../../../../stores/appStore'
+import { ResetOffsetsDialogView } from '#/components/consumer-groups/ResetOffsetsModal'
+import type { GroupListState } from '#/stores/appStore'
 import type {
   ConsumerGroup,
   GroupDetail,
   ResetOffsetsRequest,
   ResetOffsetsResult,
-} from '../../../../types/consumer'
+} from '#/types/consumer'
 
 afterEach(() => {
   cleanup()

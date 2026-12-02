@@ -2,8 +2,8 @@
 // Wraps all cluster sub-routes.
 
 import { Outlet, useParams } from '@tanstack/react-router'
-import { useClusters } from '../../../hooks/useCluster'
-import { AWSAuthAlert } from '../../../components/clusters/AWSAuthAlert'
+import { useClusters } from '#/hooks/useCluster'
+import { AWSAuthAlert } from '#/components/clusters/AWSAuthAlert'
 
 export function ClusterLayout() {
   const { clusterId } = useParams({ strict: false }) as { clusterId: string }

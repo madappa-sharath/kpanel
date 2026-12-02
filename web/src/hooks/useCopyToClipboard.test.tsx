@@ -1,4 +1,4 @@
-import '../test/dom'
+import '#/test/dom'
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { useCopyToClipboard } from './useCopyToClipboard'

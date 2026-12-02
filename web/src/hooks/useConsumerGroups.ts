@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../lib/api'
-import { queryKeys } from '../lib/queryKeys'
-import type { ResetOffsetsRequest } from '../types/consumer'
+import { api } from '#/lib/api'
+import { queryKeys } from '#/lib/queryKeys'
+import type { ResetOffsetsRequest } from '#/types/consumer'
 
 export function useConsumerGroups(clusterId: string) {
   return useQuery({

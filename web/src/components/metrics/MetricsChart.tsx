@@ -8,7 +8,7 @@ import {
   Tooltip,
 } from 'recharts'
 import { Skeleton } from '#/components/ui/skeleton'
-import type { MetricSeries } from '../../types/metrics'
+import type { MetricSeries } from '#/types/metrics'
 
 interface MetricsChartProps {
   series: MetricSeries | null | undefined
