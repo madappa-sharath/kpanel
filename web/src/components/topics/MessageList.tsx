@@ -199,6 +199,8 @@ export function MessageList({
   const rowRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
   // Last row the user moved to, kept after the inspector closes so arrows resume from there.
   const cursorRef = useRef<string | null>(null)
+  // Opening or closing the inspector remounts the list, so focus is restored once the row renders.
+  const pendingFocusRef = useRef<string | null>(null)
 
   const selectedIndex = useMemo(
     () => (selectedId === null ? -1 : messages.findIndex((m) => messageId(m) === selectedId)),
@@ -220,6 +222,7 @@ export function MessageList({
     if (e.key === 'Escape') {
       if (activeId !== null) {
         e.preventDefault()
+        pendingFocusRef.current = activeId
         setSelectedId(null)
       }
       return
@@ -266,11 +269,19 @@ export function MessageList({
               selected={selected}
               focusable={selected || (activeId === null && i === 0)}
               buttonRef={(el) => {
-                if (el) rowRefs.current.set(id, el)
-                else rowRefs.current.delete(id)
+                if (!el) {
+                  rowRefs.current.delete(id)
+                  return
+                }
+                rowRefs.current.set(id, el)
+                if (pendingFocusRef.current === id) {
+                  pendingFocusRef.current = null
+                  el.focus()
+                }
               }}
               onClick={() => {
                 cursorRef.current = id
+                pendingFocusRef.current = id
                 setSelectedId(selected ? null : id)
                 rowRefs.current.get(id)?.scrollIntoView({ block: 'nearest' })
               }}

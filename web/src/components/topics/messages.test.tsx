@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { createAgent } from '@ui-sdk/core/agent'
 import { MessageBrowser } from './MessageBrowser'
 import { MessageSearch } from './MessageSearch'
-import type { Message, SearchResponse } from '../../types/topic'
+import type { Message, SearchResponse } from '#/types/topic'
 
 afterEach(() => {
   cleanup()
@@ -72,6 +72,25 @@ describe('MessageBrowser and MessageList', () => {
 
     await user.click(screen.getByRole('button', { name: 'Close message inspector' }))
     expect(screen.queryByRole('separator', { name: 'Resize message inspector' })).toBeNull()
+  })
+
+  it('keeps keyboard focus on the list when a row opens and closes the inspector', async () => {
+    const user = userEvent.setup()
+
+    render(
+      <MessageBrowser messages={MESSAGES} isLoading={false} partitions={[0, 1]} onFetch={() => {}} />,
+    )
+
+    const firstRow = screen.getByRole('option', { name: /order-101/i })
+    await user.click(firstRow)
+    expect(document.activeElement).toBe(screen.getByRole('option', { name: /order-101/i }))
+
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByText(/Offset 205/)).toBeTruthy()
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('separator', { name: 'Resize message inspector' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('option', { name: /order-205/i }))
   })
 
   it('toggles Live tail with keyboard/click and fetches messages', async () => {
