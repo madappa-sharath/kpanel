@@ -11,6 +11,7 @@ import { useAppStore, type Theme } from '#/stores/appStore'
 import type { ClusterStatus } from '#/types/broker'
 import { ClusterSwitcher } from './ClusterSwitcher'
 import { CommandPalette } from './CommandPalette'
+import { TrackingIndicator } from './TrackingIndicator'
 
 const THEME_CYCLE: Theme[] = ['light', 'dark', 'system']
 
@@ -155,6 +156,7 @@ export function Header() {
 
       <div className="flex-1" />
 
+      <TrackingIndicator />
       <CommandPalette clusterId={clusterId ?? undefined} />
       {clusterId && <ConnectionBadge status={status} isLoading={isLoading} />}
       <WriteModeControl />

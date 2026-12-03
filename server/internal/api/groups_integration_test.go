@@ -307,3 +307,81 @@ func TestGetGroup_Integration_OffsetsSortedByTopicAndPartition(t *testing.T) {
 		}
 	}
 }
+
+// ── Live lag ─────────────────────────────────────────────────────────────────
+
+// TestGroupLag_Integration_SnapshotContextAndTimestamps checks the three
+// reads the Lag tab makes: offsets, what Kafka records about incoming
+// traffic, and the timestamp of the oldest unprocessed message.
+func TestGroupLag_Integration_SnapshotContextAndTimestamps(t *testing.T) {
+	h, store := testServer(t)
+	addCluster(t, store, "gl-live")
+
+	const (
+		topicName = "test-gl-live"
+		groupName = "test-gl-live-group"
+	)
+	createTopic(t, topicName, 1)
+	before := time.Now().Add(-time.Second).UnixMilli()
+	seedMessages(t, topicName, []struct{ key, value string }{
+		{"k0", "v0"}, {"k1", "v1"}, {"k2", "v2"}, {"k3", "v3"}, {"k4", "v4"},
+	})
+	commitGroupOffsets(t, groupName, topicName, 0, 2)
+
+	w := do(t, h, http.MethodGet, "/api/connections/gl-live/groups/"+groupName+"/lag", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("lag status %d: %s", w.Code, w.Body)
+	}
+	var read struct {
+		Partitions []struct {
+			Topic     string `json:"topic"`
+			Committed int64  `json:"committed"`
+			End       int64  `json:"end"`
+			Lag       *int64 `json:"lag"`
+		} `json:"partitions"`
+	}
+	decodeJSON(t, w, &read)
+	if len(read.Partitions) != 1 || read.Partitions[0].Lag == nil || *read.Partitions[0].Lag != 3 {
+		t.Fatalf("partitions: got %+v, want one with lag 3", read.Partitions)
+	}
+
+	w = do(t, h, http.MethodGet, "/api/connections/gl-live/groups/"+groupName+"/lag/context?topic="+topicName, nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("context status %d: %s", w.Code, w.Body)
+	}
+	var ctxs []struct {
+		Topic    string `json:"topic"`
+		Incoming []struct {
+			WindowMs int64 `json:"window_ms"`
+			Messages int64 `json:"messages"`
+		} `json:"incoming"`
+	}
+	decodeJSON(t, w, &ctxs)
+	if len(ctxs) != 1 || len(ctxs[0].Incoming) != 3 || ctxs[0].Incoming[2].Messages != 5 {
+		t.Fatalf("context: got %+v, want 5 messages in the last hour", ctxs)
+	}
+
+	body := map[string]any{"partitions": []map[string]any{
+		{"topic": topicName, "partition": 0, "offset": 2},
+		{"topic": topicName, "partition": 0, "offset": 5},
+	}}
+	w = do(t, h, http.MethodPost, "/api/connections/gl-live/groups/"+groupName+"/lag/timestamps", body)
+	if w.Code != http.StatusOK {
+		t.Fatalf("timestamps status %d: %s", w.Code, w.Body)
+	}
+	var ts []struct {
+		RecordOffset int64  `json:"record_offset"`
+		Timestamp    *int64 `json:"timestamp"`
+		Reason       string `json:"reason"`
+	}
+	decodeJSON(t, w, &ts)
+	if len(ts) != 2 {
+		t.Fatalf("timestamps: got %+v", ts)
+	}
+	if ts[0].Timestamp == nil || *ts[0].Timestamp < before || ts[0].RecordOffset != 2 {
+		t.Errorf("offset 2: got %+v, want the record's timestamp", ts[0])
+	}
+	if ts[1].Timestamp != nil || ts[1].Reason != "no_record" {
+		t.Errorf("end offset: got %+v, want no_record", ts[1])
+	}
+}

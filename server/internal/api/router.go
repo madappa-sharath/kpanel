@@ -55,12 +55,20 @@ func Mount(r chi.Router, store *config.Store, version string) {
 
 				r.Route("/{name}", func(r chi.Router) {
 					r.Get("/", h.GetGroup)
-					r.Get("/lag-history", h.GetLagHistory)
+					r.Get("/lag", h.GetGroupLag)
+					r.Get("/lag/context", h.GetTopicsContext)
+					r.Post("/lag/timestamps", h.GetRecordTimestamps)
+					r.Get("/tracking", h.GetTracking)
+					r.Post("/tracking", h.StartTracking)
+					r.Post("/tracking/stop", h.StopTracking)
+					r.Delete("/tracking", h.DiscardTracking)
 					r.Post("/reset-offsets", h.ResetOffsets)
 				})
 			})
 		})
 	})
+
+	r.Get("/api/tracking", h.ListTracked)
 
 	r.Route("/api/aws", func(r chi.Router) {
 		r.Get("/context", h.AWSContext)

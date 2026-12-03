@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useParams } from '@tanstack/react-router'
-import { SessionHistory } from '#/components/consumer-groups/SessionHistory'
+import { LiveLag } from '#/components/consumer-groups/LiveLag'
 import { MetricsChart } from '#/components/metrics/MetricsChart'
 import { MetricsErrorBanner } from '#/components/metrics/MetricsErrorBanner'
 import { TimeRangePicker, type TimeRange } from '#/components/metrics/TimeRangePicker'
@@ -134,7 +134,7 @@ export function GroupLagPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-6 p-6">
-      <SessionHistory clusterId={clusterId} groupId={groupId} />
+      <LiveLag clusterId={clusterId} groupId={groupId} />
       {isAWS && <CloudWatchLag clusterId={clusterId} groupId={groupId} />}
     </div>
   )

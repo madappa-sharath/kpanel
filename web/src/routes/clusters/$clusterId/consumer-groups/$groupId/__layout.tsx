@@ -19,7 +19,7 @@ import {
 import { StatusBadge, groupStateVariant } from '#/components/shared/StatusBadge'
 import { WriteModeGate } from '#/components/shared/WriteModeControl'
 import { focusRing, sdkButtonClass } from '#/components/sdk/styles'
-import { useConsumerGroup, useLagHistory } from '#/hooks/useConsumerGroups'
+import { useConsumerGroup } from '#/hooks/useConsumerGroups'
 import { cn, formatNumber } from '#/lib/utils'
 import type { GroupDetail } from '#/types/consumer'
 
@@ -100,8 +100,6 @@ export function GroupLayout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const [showReset, setShowReset] = useState(false)
   const { data: group } = useConsumerGroup(clusterId, groupId)
-  // Keep lag polling alive across tabs so history has no gaps.
-  useLagHistory(clusterId, groupId)
 
   const current = activeTab(pathname)
   const tabCounts: Partial<Record<GroupTab, number | undefined>> = {

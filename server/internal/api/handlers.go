@@ -34,6 +34,7 @@ type Handlers struct {
 	store    *config.Store
 	certsDir string // ~/.kpanel/certs/ — managed CA cert files live here
 	lagStore *LagStore
+	tsCache  *timestampCache
 	pool     *clientPool
 	updater  *updateChecker
 }
@@ -44,6 +45,7 @@ func NewHandlers(store *config.Store, version string) *Handlers {
 		store:    store,
 		certsDir: filepath.Join(store.Dir(), "certs"),
 		lagStore: NewLagStore(),
+		tsCache:  newTimestampCache(),
 		pool:     newClientPool(),
 		updater:  newUpdateChecker(version),
 	}

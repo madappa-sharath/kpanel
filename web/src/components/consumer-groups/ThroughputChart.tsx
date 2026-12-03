@@ -1,4 +1,5 @@
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts'
+import type { LagEvent } from '#/types/consumer'
 import type { ChartRow } from './lagStats'
 import { fmtRate } from './lagStats'
 import {
@@ -7,6 +8,7 @@ import {
   SESSION_SYNC_ID,
   SESSION_TIME_AXIS,
   SESSION_Y_AXIS_WIDTH,
+  eventLines,
   fmtTime,
   gapAreas,
 } from './sessionChart'
@@ -14,12 +16,21 @@ import {
 export const INCOMING_COLOUR = '#f59e0b'
 export const PROCESSING_COLOUR = '#10b981'
 
-export function ThroughputChart({ rows, gaps }: { rows: ChartRow[]; gaps: { from: number; to: number }[] }) {
+export function ThroughputChart({
+  rows,
+  gaps,
+  events = [],
+}: {
+  rows: ChartRow[]
+  gaps: { from: number; to: number }[]
+  events?: LagEvent[]
+}) {
   return (
     <ResponsiveContainer width="100%" height={SESSION_CHART_HEIGHT}>
       <LineChart data={rows} margin={SESSION_CHART_MARGIN} syncId={SESSION_SYNC_ID}>
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
         {gapAreas(gaps)}
+        {eventLines(events)}
         <XAxis
           {...SESSION_TIME_AXIS}
           tickFormatter={fmtTime}

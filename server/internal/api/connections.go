@@ -353,6 +353,7 @@ func (h *Handlers) DeleteConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.pool.evict(cluster.ID)
+	h.lagStore.discardConnection(cluster.ID, time.Now())
 	w.WriteHeader(http.StatusNoContent)
 }
 
