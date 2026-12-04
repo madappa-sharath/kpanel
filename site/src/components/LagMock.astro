@@ -1,0 +1,541 @@
+---
+// The consumer group Lag tab, drawn in HTML at the size the landing page shows it.
+// It takes the page's light or dark theme. The server renders the first window of
+// lagMockData's simulation; a script keeps stepping it while the mock is on screen,
+// unless the reader prefers reduced motion.
+import { CHARTED, LagSim, VIEW_H, VIEW_W } from './lagMockData'
+
+interface Props {
+  alt: string
+}
+const { alt } = Astro.props
+
+const v = new LagSim().view()
+const cols = ['lag', 'oldest', 'in', 'out', 'backlog'] as const
+---
+<figure class="lag-mock" role="img" aria-label={alt}>
+  <div class="m" aria-hidden="true">
+    <div class="m-head">
+      <span class="m-title">clickstream-etl</span>
+      <span class="m-badge">Stable</span>
+      <span class="m-tracking"><i></i>Tracking</span>
+    </div>
+
+    <div class="m-tabs">
+      <span>Members <em>3</em></span>
+      <span>Offsets <em>24</em></span>
+      <span class="on">Lag</span>
+    </div>
+
+    <div class="m-caption">
+      <p class="m-kicker">Consumer progress</p>
+      <p>Tracked by the server every 5 s · keeps going after you leave</p>
+    </div>
+
+    <div class="m-tiles">
+      <div class="m-tile">
+        <span class="m-label">Lag</span>
+        <span class="m-num"><b data-k="lag">{v.lag}</b></span>
+        <span class="m-note"><span data-k="lagDelta">{v.lagDelta}</span> this window</span>
+      </div>
+      <div class="m-tile">
+        <span class="m-label">Oldest waiting</span>
+        <span class="m-num"><b data-k="oldest">{v.oldest}</b></span>
+        <span class="m-note">by record time</span>
+      </div>
+      <div class="m-tile">
+        <span class="m-label"><i class="dot-in"></i>Incoming</span>
+        <span class="m-num"><b data-k="incoming">{v.incoming}</b></span>
+        <span class="m-note">last 30s</span>
+      </div>
+      <div class="m-tile">
+        <span class="m-label"><i class="dot-out"></i>Processed</span>
+        <span class="m-num"><b data-k="processed">{v.processed}</b></span>
+        <span class="m-note">committed offsets</span>
+      </div>
+    </div>
+
+    <table class="m-table">
+      <thead>
+        <tr><th>Topic</th><th>Lag</th><th class="opt">Oldest</th><th class="opt">In</th><th class="opt">Out</th><th>Backlog</th></tr>
+      </thead>
+      <tbody>
+        {v.rows.map((r, i) => (
+          <tr class={r.topic === CHARTED ? 'on' : undefined}>
+            <td>{r.topic}</td>
+            {cols.map((c) => (
+              <td class={c === 'oldest' || c === 'in' || c === 'out' ? 'opt' : undefined} data-k={`row${i}.${c}`}>{r[c]}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+
+    <p class="m-charting">Charting <span>{CHARTED}</span></p>
+    <div class="m-charts">
+      <div>
+        <p class="m-label">Lag — messages</p>
+        <div class="m-plot">
+          <div class="m-y"><span>4K</span><span>3K</span><span>2K</span><span>1K</span><span>0</span></div>
+          <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} preserveAspectRatio="none">
+            {[25, 50, 75].map((y) => <line class="grid" x1="0" x2={VIEW_W} y1={y} y2={y} />)}
+            <g class="m-lines" data-lines>
+              <polyline data-line="lagPoints" points={v.lagPoints} class="l-lag" />
+            </g>
+          </svg>
+        </div>
+      </div>
+      <div>
+        <p class="m-label">Incoming vs processed — msg/s</p>
+        <div class="m-plot">
+          <div class="m-y"><span>32</span><span>24</span><span>16</span><span>8</span><span>0</span></div>
+          <svg viewBox={`0 0 ${VIEW_W} ${VIEW_H}`} preserveAspectRatio="none">
+            {[25, 50, 75].map((y) => <line class="grid" x1="0" x2={VIEW_W} y1={y} y2={y} />)}
+            <g class="m-lines" data-lines>
+              <polyline data-line="inPoints" points={v.inPoints} class="l-in" />
+              <polyline data-line="outPoints" points={v.outPoints} class="l-out" />
+            </g>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </div>
+</figure>
+
+<script>
+  import { LagSim, VIEW_W, WINDOW } from './lagMockData'
+
+  const TICK_MS = 1600
+  const root = document.querySelector<HTMLElement>('.lag-mock')
+  const motion = matchMedia('(prefers-reduced-motion: no-preference)')
+
+  if (root && motion.matches) {
+    const sim = new LagSim()
+    const fields = new Map<string, HTMLElement>()
+    root.querySelectorAll<HTMLElement>('[data-k]').forEach((el) => fields.set(el.dataset.k!, el))
+    const lines = [...root.querySelectorAll<SVGPolylineElement>('[data-line]')]
+    const groups = [...root.querySelectorAll<SVGGElement>('[data-lines]')]
+    const stepX = VIEW_W / (WINDOW - 1)
+
+    // Only the tile figures flash; table cells just update.
+    const set = (key: string, text: string) => {
+      const el = fields.get(key)
+      if (!el || el.textContent === text) return
+      el.textContent = text
+      if (el.tagName !== 'B') return
+      el.classList.remove('flash')
+      void el.offsetWidth
+      el.classList.add('flash')
+    }
+
+    const tick = () => {
+      sim.tick()
+      const v = sim.view()
+      set('lag', v.lag)
+      set('lagDelta', v.lagDelta)
+      set('oldest', v.oldest)
+      set('incoming', v.incoming)
+      set('processed', v.processed)
+      v.rows.forEach((r, i) => {
+        for (const c of ['lag', 'oldest', 'in', 'out', 'backlog'] as const) set(`row${i}.${c}`, r[c])
+      })
+      // Draw the new window one step to the right, then glide it into place.
+      for (const g of groups) {
+        g.style.transition = 'none'
+        g.style.transform = `translateX(${stepX}px)`
+      }
+      for (const l of lines) l.setAttribute('points', v[l.dataset.line as 'lagPoints' | 'inPoints' | 'outPoints'])
+      void root.offsetWidth
+      for (const g of groups) {
+        g.style.transition = `transform ${TICK_MS}ms linear`
+        g.style.transform = 'translateX(0)'
+      }
+    }
+
+    let timer: ReturnType<typeof setInterval> | undefined
+    let visible = false
+    const sync = () => {
+      const run = visible && !document.hidden
+      if (run && !timer) timer = setInterval(tick, TICK_MS)
+      if (!run && timer) {
+        clearInterval(timer)
+        timer = undefined
+      }
+    }
+    new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting
+      sync()
+    }).observe(root)
+    document.addEventListener('visibilitychange', sync)
+  }
+</script>
+
+<style>
+  .lag-mock {
+    --m-bg: #ffffff;
+    --m-fg: #09090b;
+    --m-muted: #71717a;
+    --m-border: #e4e4e7;
+    --m-soft: #f4f4f5;
+    --m-row: #f4f4f5;
+    --m-ok: #047857;
+    --m-ok-border: #a7f3d0;
+    --m-flash: #b45309;
+    --m-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 24px 48px -24px rgb(0 0 0 / 0.22);
+    margin: 0;
+    min-width: 0;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme='light'])) .lag-mock {
+      --m-bg: #111113;
+      --m-fg: #fafafa;
+      --m-muted: #a1a1aa;
+      --m-border: rgb(255 255 255 / 0.1);
+      --m-soft: #1c1c1f;
+      --m-row: rgb(255 255 255 / 0.05);
+      --m-ok: #34d399;
+      --m-ok-border: rgb(52 211 153 / 0.35);
+      --m-flash: #fbbf24;
+      --m-shadow: 0 24px 48px -24px rgb(0 0 0 / 0.7);
+    }
+  }
+  :global(:root[data-theme='dark']) .lag-mock {
+    --m-bg: #111113;
+    --m-fg: #fafafa;
+    --m-muted: #a1a1aa;
+    --m-border: rgb(255 255 255 / 0.1);
+    --m-soft: #1c1c1f;
+    --m-row: rgb(255 255 255 / 0.05);
+    --m-ok: #34d399;
+    --m-ok-border: rgb(52 211 153 / 0.35);
+    --m-flash: #fbbf24;
+    --m-shadow: 0 24px 48px -24px rgb(0 0 0 / 0.7);
+  }
+
+  .m {
+    font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--m-fg);
+    background: var(--m-bg);
+    border: 1px solid var(--m-border);
+    border-radius: 12px;
+    padding: 18px 18px 16px;
+    box-shadow: var(--m-shadow);
+    transition: background-color 0.3s, border-color 0.3s, color 0.3s;
+  }
+
+  .m-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .m-title {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .m-badge {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--m-ok);
+    border: 1px solid var(--m-ok-border);
+    border-radius: 999px;
+    padding: 1px 8px;
+  }
+  .m-tracking {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .m-tracking i {
+    position: relative;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ef4444;
+  }
+  .m-tracking i::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: #ef4444;
+    animation: ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+
+  .m-tabs {
+    display: flex;
+    gap: 18px;
+    margin: 12px -18px 0;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--m-border);
+    font-size: 12px;
+    color: var(--m-muted);
+  }
+  .m-tabs span {
+    padding: 6px 0 8px;
+  }
+  .m-tabs em {
+    font-style: normal;
+    font-size: 10px;
+    background: var(--m-soft);
+    border-radius: 4px;
+    padding: 0 4px;
+    margin-left: 2px;
+  }
+  .m-tabs .on {
+    color: var(--m-fg);
+    font-weight: 500;
+    box-shadow: inset 0 -2px 0 var(--m-fg);
+  }
+
+  .m-caption {
+    margin: 12px 0 10px;
+    font-size: 11px;
+    color: var(--m-muted);
+  }
+  .m-caption p {
+    margin: 0;
+  }
+  .m-kicker {
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--m-fg);
+  }
+
+  .m-tiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .m-tile {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border: 1px solid var(--m-border);
+    border-radius: 8px;
+    padding: 9px 10px;
+  }
+  .m-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 11px;
+    color: var(--m-muted);
+  }
+  .m-label i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+  }
+  .dot-in {
+    background: #f59e0b;
+  }
+  .dot-out {
+    background: #10b981;
+  }
+  .m-num {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .m-num b {
+    display: inline-block;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+  }
+  .m-num small {
+    margin-left: 4px;
+    font-size: 11px;
+    color: var(--m-muted);
+  }
+  .m-note {
+    font-size: 10.5px;
+    color: var(--m-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .m-table {
+    width: 100%;
+    margin-top: 12px;
+    border-collapse: collapse;
+    font-size: 11.5px;
+    table-layout: fixed;
+  }
+  .m-table th {
+    font-weight: 400;
+    font-size: 10.5px;
+    color: var(--m-muted);
+    text-align: right;
+    padding: 4px 6px;
+    border-bottom: 1px solid var(--m-border);
+  }
+  .m-table td {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    padding: 5px 6px;
+    white-space: nowrap;
+  }
+  .m-table th:first-child,
+  .m-table td:first-child {
+    text-align: left;
+    width: 32%;
+  }
+  .m-table tr + tr td {
+    border-top: 1px solid var(--m-border);
+  }
+  .m-table tr.on td {
+    background: var(--m-row);
+  }
+
+  .m-charting {
+    margin: 12px 0 6px;
+    font-size: 11px;
+    color: var(--m-muted);
+  }
+  .m-charting span {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--m-fg);
+  }
+  .m-charts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .m-plot {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 96px;
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .m-y {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 9.5px;
+    line-height: 1;
+    color: var(--m-muted);
+    text-align: right;
+  }
+  .m-plot svg {
+    display: block;
+    width: 100%;
+    height: 96px;
+    overflow: hidden;
+    border-left: 1px solid var(--m-border);
+    border-bottom: 1px solid var(--m-border);
+  }
+  .m-plot polyline {
+    fill: none;
+    stroke-width: 1.75;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .l-lag {
+    stroke: #ef4444;
+  }
+  .l-in {
+    stroke: #f59e0b;
+  }
+  .l-out {
+    stroke: #10b981;
+  }
+  .m-plot .grid {
+    stroke: var(--m-border);
+    stroke-dasharray: 3 3;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .flash {
+    animation: flash 0.7s ease-out;
+  }
+
+  @keyframes ping {
+    75%,
+    100% {
+      transform: scale(2.4);
+      opacity: 0;
+    }
+  }
+  @keyframes flash {
+    from {
+      color: var(--m-flash);
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  @keyframes draw {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .m {
+      animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    }
+    .m-tile,
+    .m-table tbody tr {
+      animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    }
+    .m-tile:nth-child(1) { animation-delay: 0.15s; }
+    .m-tile:nth-child(2) { animation-delay: 0.22s; }
+    .m-tile:nth-child(3) { animation-delay: 0.29s; }
+    .m-tile:nth-child(4) { animation-delay: 0.36s; }
+    .m-table tbody tr:nth-child(1) { animation-delay: 0.42s; }
+    .m-table tbody tr:nth-child(2) { animation-delay: 0.48s; }
+    .m-plot svg {
+      animation: draw 1.1s 0.5s cubic-bezier(0.4, 0, 0.2, 1) both;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .m-tracking i::after {
+      animation: none;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .m {
+      padding: 14px 14px 12px;
+    }
+    .m-tabs {
+      margin: 12px -14px 0;
+      padding: 0 14px;
+    }
+    .m-tiles {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .m-table .opt {
+      display: none;
+    }
+    .m-table th:first-child,
+    .m-table td:first-child {
+      width: 46%;
+    }
+    .m-charts {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

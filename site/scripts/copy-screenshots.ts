@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:
 import { join, resolve } from 'node:path'
 import sharp from 'sharp'
 
-const WIDTHS = [800, 1400, 2000]
+const WIDTHS = [800, 1100, 1500, 2000]
 
 const src = resolve(import.meta.dir, '../../docs/assets/screenshots')
 const dest = resolve(import.meta.dir, '../public/screenshots')
@@ -26,10 +26,16 @@ if (!existsSync(src)) {
       const base = f.replace(/\.png$/, '')
       const img = sharp(join(src, f))
       const { width = 0, height = 0 } = await img.metadata()
-      const widths = WIDTHS.filter((w) => w <= width)
+      const widths = [...WIDTHS.filter((w) => w < width), width]
       await Promise.all(
         widths.map((w) =>
-          img.clone().resize({ width: w }).webp({ quality: 82 }).toFile(join(dest, `${base}-${w}.webp`)),
+          img
+            .clone()
+            .resize({ width: w, kernel: 'lanczos3' })
+            // Downscaled UI text softens; a light sharpen restores edges.
+            .sharpen(w < width ? { sigma: 0.5 } : undefined)
+            .webp({ quality: 92, smartSubsample: true, effort: 6 })
+            .toFile(join(dest, `${base}-${w}.webp`)),
         ),
       )
       manifest[base] = { width, height, widths }
