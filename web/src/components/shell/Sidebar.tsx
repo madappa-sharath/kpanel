@@ -4,7 +4,6 @@ import {
   Server,
   MessageSquare,
   Users,
-  Database,
   ShieldCheck,
   Settings,
 } from 'lucide-react'
@@ -16,7 +15,6 @@ const NAV = [
   { label: 'Brokers',         icon: Server,          to: '/clusters/$clusterId/brokers'         as const, exact: false },
   { label: 'Topics',          icon: MessageSquare,   to: '/clusters/$clusterId/topics'          as const, exact: false },
   { label: 'Consumer Groups', icon: Users,           to: '/clusters/$clusterId/consumer-groups' as const, exact: false },
-  { label: 'Schemas',         icon: Database,        to: '/clusters/$clusterId/schemas'         as const, exact: false },
   { label: 'ACLs',            icon: ShieldCheck,     to: '/clusters/$clusterId/acls'            as const, exact: false },
   { label: 'Connection',      icon: Settings,        to: '/clusters/$clusterId/settings'        as const, exact: false },
 ]

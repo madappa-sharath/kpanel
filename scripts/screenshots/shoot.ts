@@ -44,11 +44,11 @@ async function newContext(
     { theme, cluster: CLUSTER, writeMode: !!opts.writeMode },
   )
   if (opts.cursor) await ctx.addInitScript(fakeCursor)
-  // Schemas and ACLs are not finished, so keep them out of the docs images.
+  // ACLs are not finished, so keep them out of the docs images.
   await ctx.addInitScript(() => {
     const add = () => {
       const style = document.createElement('style')
-      style.textContent = 'a[href$="/schemas"], a[href$="/acls"] { display: none !important; }'
+      style.textContent = 'a[href$="/acls"] { display: none !important; }'
       document.head.appendChild(style)
     }
     if (document.head) add()
