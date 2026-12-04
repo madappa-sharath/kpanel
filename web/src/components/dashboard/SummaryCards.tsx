@@ -139,11 +139,6 @@ export function SummaryCards({
   partitions,
   isLoading,
 }: SummaryCardsProps) {
-  const avgPartitionsPerTopic =
-    overview && overview.topicCount > 0
-      ? (overview.totalPartitions / overview.topicCount).toFixed(1)
-      : null
-
   return (
     <section aria-label="Cluster summary" className="mb-6">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -173,11 +168,7 @@ export function SummaryCards({
               icon={Database}
               value={overview?.topicCount}
               link={{ to: '/clusters/$clusterId/topics', clusterId }}
-              detail={
-                avgPartitionsPerTopic
-                  ? `~${avgPartitionsPerTopic} partitions / topic`
-                  : 'Browse cluster topics'
-              }
+              detail="Browse cluster topics"
             />
 
             <StatCard

@@ -100,7 +100,13 @@ export function summarizeTopics(topics: Topic[], showInternal: boolean) {
     userCount: topics.length - internalCount,
     internalCount,
     totalPartitions,
-    avgPartitions: topics.length > 0 ? (totalPartitions / topics.length).toFixed(1) : null,
+    // Largest user topic by partition count; internal topics are sized by Kafka.
+    largest: topics
+      .filter((t) => !t.internal)
+      .reduce<Topic | null>(
+        (max, t) => (!max || t.partitions > max.partitions ? t : max),
+        null,
+      ),
     hasMessageCount: messageCounts.length > 0,
     totalMessages: sum(messageCounts),
     hasBytes: sizes.length > 0,

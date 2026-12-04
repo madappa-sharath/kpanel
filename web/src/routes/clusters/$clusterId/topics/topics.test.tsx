@@ -1,7 +1,7 @@
 import { createTestRouter } from '#/test/dom'
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { useState } from 'react'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createAgent } from '@ui-sdk/react/agent'
 import { TopicsView } from './index'
@@ -166,7 +166,7 @@ describe('TopicsView', () => {
     })
     expect(degradedStep.ok, degradedStep.error?.message).toBe(true)
     expect(screen.getByText('orders-v02')).toBeTruthy()
-    expect(screen.queryByText('orders-v01')).toBeNull()
+    expect(within(screen.getByRole('table')).queryByText('orders-v01')).toBeNull()
 
     const internalSearch = await agent.act({
       steps: [
