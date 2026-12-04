@@ -1,7 +1,7 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Button } from '@ui-sdk/react/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@ui-sdk/react/menu'
-import { ChevronDown, ChevronRight, Circle, OctagonAlert, Info, Square, Trash2 } from 'lucide-react'
+import { ChevronDown, Circle, OctagonAlert, Info, Square, Trash2 } from 'lucide-react'
 import { FilterTabs } from '#/components/shared/FilterTabs'
 import { SearchField } from '#/components/shared/SearchField'
 import { focusRing, sdkButtonClass, sdkMenuContentClass, sdkMenuItemClass } from '#/components/sdk/styles'
@@ -46,7 +46,6 @@ const TRACK_DURATIONS = [
   { value: String(4 * 60 * 60_000), label: '4 hours' },
 ]
 const TOPIC_FILTER_MIN = 7
-const ALL = '__all__'
 type Source = 'live' | 'tracking'
 
 interface LiveLagProps {
@@ -81,7 +80,21 @@ export function LiveLag({ clusterId, groupId }: LiveLagProps) {
   const intervalMs = source === 'tracking' && tracking ? tracking.interval_ms : LIVE_INTERVAL_MS
 
   const [topicOverride, setTopicOverride] = useState<string | null>(null)
-  const selected = topicOverride && topics.includes(topicOverride) ? topicOverride : topics.length === 1 ? topics[0] : ALL
+  const single = topics.length === 1
+  const selected = single ? topics[0] : topicOverride && topics.includes(topicOverride) ? topicOverride : null
+  const topicTableRef = useRef<HTMLDivElement>(null)
+  const clearTopic = () => {
+    const previous = selected
+    setTopicOverride(null)
+    // The Clear button unmounts, so hand focus back to the row it charted.
+    requestAnimationFrame(() => {
+      const table = topicTableRef.current
+      const row = [...(table?.querySelectorAll<HTMLElement>('[data-topic]') ?? [])].find(
+        (el) => el.dataset.topic === previous,
+      )
+      ;(row ?? table)?.focus()
+    })
+  }
 
   let body: ReactNode
   if (live.isLoading) {
@@ -106,24 +119,24 @@ export function LiveLag({ clusterId, groupId }: LiveLagProps) {
           source={source}
           tracking={tracking ?? null}
         />
-        {topics.length > 1 && (
-          <TopicTable
-            read={latest}
-            snapshots={snapshots}
-            oldest={oldest}
-            contexts={contexts}
-            selected={selected}
-            onSelect={(t) => setTopicOverride(t === selected ? ALL : t)}
-          />
-        )}
+        {/* A single-topic group always charts its topic, so its row is static and selected. */}
+        <TopicTable
+          ref={topicTableRef}
+          read={latest}
+          snapshots={snapshots}
+          oldest={oldest}
+          contexts={contexts}
+          selected={selected}
+          onSelect={single ? undefined : (t) => setTopicOverride(t === selected ? null : t)}
+        />
         <Charts
           snapshots={snapshots}
           intervalMs={intervalMs}
-          topic={selected === ALL ? null : selected}
+          topic={selected}
           events={source === 'tracking' && tracking ? tracking.events : []}
-          onClearTopic={topics.length > 1 ? () => setTopicOverride(ALL) : undefined}
+          onClearTopic={single ? undefined : clearTopic}
         />
-        {selected !== ALL && <PartitionTable read={latest} topic={selected} oldest={oldest} />}
+        {selected !== null && <PartitionTable read={latest} topic={selected} oldest={oldest} />}
         <TimestampNote contexts={contexts} />
       </div>
     )
@@ -440,20 +453,17 @@ function Note({ children, wrap }: { children: ReactNode; wrap?: boolean }) {
 
 interface TopicRow {
   topic: string
-  lag: number
+  /** Summed lag of partitions with a committed offset; null when none have one. */
+  lag: number | null
+  /** Every partition has a committed offset and zero lag. */
+  caughtUp: boolean
   oldest: Oldest | undefined
   stats: WindowStats | null
   hourRate: { rate: number; atLeast: boolean } | null
 }
 
-// Oldest waiting first: the one unit that compares across topics of any volume.
-function sortRows(a: TopicRow, b: TopicRow) {
-  const ao = a.oldest?.ageMs ?? -1
-  const bo = b.oldest?.ageMs ?? -1
-  return bo - ao || b.lag - a.lag || a.topic.localeCompare(b.topic)
-}
-
 function TopicTable({
+  ref,
   read,
   snapshots,
   oldest,
@@ -461,41 +471,48 @@ function TopicTable({
   selected,
   onSelect,
 }: {
+  ref?: Ref<HTMLDivElement>
   read: GroupRead
   snapshots: LagSnapshot[]
   oldest: OldestFacts | null
   contexts: TopicContext[]
-  selected: string
-  onSelect: (topic: string) => void
+  selected: string | null
+  /** Absent when the group has one topic, which is always charted. */
+  onSelect?: (topic: string) => void
 }) {
   const [filter, setFilter] = useState('')
-  const [showCaughtUp, setShowCaughtUp] = useState(false)
   const rows = useMemo(() => {
-    const lagBy = new Map<string, number>()
-    for (const p of read.partitions) lagBy.set(p.topic, (lagBy.get(p.topic) ?? 0) + (p.lag ?? 0))
-    return [...lagBy.entries()]
+    const byTopic = new Map<string, { lag: number | null; caughtUp: boolean }>()
+    for (const p of read.partitions) {
+      const t = byTopic.get(p.topic) ?? { lag: null, caughtUp: true }
+      if (p.lag !== null && p.lag !== undefined) t.lag = (t.lag ?? 0) + p.lag
+      t.caughtUp &&= p.lag === 0
+      byTopic.set(p.topic, t)
+    }
+    return [...byTopic.entries()]
       .map(
-        ([topic, lag]): TopicRow => ({
+        ([topic, { lag, caughtUp }]): TopicRow => ({
           topic,
           lag,
+          caughtUp,
           oldest: oldest?.byTopic.get(topic),
           stats: computeStats(topicSnapshots(snapshots, topic), Infinity),
           hourRate: kafkaRate(contexts, [topic], 60 * 60_000),
         }),
       )
-      .sort(sortRows)
+      // Name order, so rows hold their place as lag changes between reads.
+      .sort((a, b) => a.topic.localeCompare(b.topic))
   }, [read, snapshots, oldest, contexts])
 
   const q = filter.trim().toLowerCase()
   const matching = q ? rows.filter((r) => r.topic.toLowerCase().includes(q)) : rows
-  const waiting = matching.filter((r) => r.lag > 0)
-  const caughtUp = matching.filter((r) => r.lag === 0)
 
   return (
-    <div className="min-w-0">
+    <div ref={ref} tabIndex={-1} aria-label="Topics" className="min-w-0 outline-none">
       <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
-          {rows.length} {pluralize(rows.length, 'topic')} · select one to chart it on its own
+          {rows.length} {pluralize(rows.length, 'topic')}
+          {rows.length > 1 && ' · select one to chart its lag and throughput'}
         </p>
         {rows.length >= TOPIC_FILTER_MIN && (
           <SearchField
@@ -509,45 +526,23 @@ function TopicTable({
         )}
       </div>
       <div className="min-w-0 overflow-x-auto">
-        <table className="w-full text-xs">
+        {/* Fixed column widths keep columns still as values change between reads. */}
+        <table className="w-full min-w-[760px] table-fixed text-xs">
           <thead className="text-left text-[11px] text-muted-foreground">
             <tr className="border-b border-border">
               <th className="py-1.5 pr-4 font-normal">Topic</th>
-              <th className="py-1.5 pr-4 text-right font-normal">Lag</th>
-              <th className="py-1.5 pr-4 text-right font-normal">Oldest waiting</th>
-              <th className="py-1.5 pr-4 text-right font-normal">In</th>
-              <th className="py-1.5 pr-4 text-right font-normal">Out</th>
-              <th className="py-1.5 pr-4 text-right font-normal">Backlog</th>
-              <th className="py-1.5 pr-1 text-right font-normal">Produced, 1h avg</th>
+              <th className="w-24 py-1.5 pr-4 text-right font-normal">Lag</th>
+              <th className="w-32 py-1.5 pr-4 text-right font-normal">Oldest waiting</th>
+              <th className="w-20 py-1.5 pr-4 text-right font-normal">In</th>
+              <th className="w-20 py-1.5 pr-4 text-right font-normal">Out</th>
+              <th className="w-24 py-1.5 pr-4 text-right font-normal">Backlog</th>
+              <th className="w-32 py-1.5 pr-1 text-right font-normal">Produced, 1h avg</th>
             </tr>
           </thead>
           <tbody className="font-mono tabular-nums">
-            {waiting.map((r) => (
+            {matching.map((r) => (
               <TopicTableRow key={r.topic} row={r} selected={selected === r.topic} onSelect={onSelect} />
             ))}
-            {caughtUp.length > 0 && (
-              <tr className="border-b border-border last:border-0">
-                <td colSpan={7} className="py-1">
-                  <Button
-                    onClick={() => setShowCaughtUp((v) => !v)}
-                    aria-expanded={showCaughtUp}
-                    aria-label={`${showCaughtUp ? 'Hide' : 'Show'} ${caughtUp.length} caught-up topics`}
-                    className={sdkButtonClass('ghost', 'xs', 'font-sans text-muted-foreground')}
-                  >
-                    {showCaughtUp ? (
-                      <ChevronDown className="size-3" aria-hidden="true" />
-                    ) : (
-                      <ChevronRight className="size-3" aria-hidden="true" />
-                    )}
-                    {caughtUp.length} {pluralize(caughtUp.length, 'topic')} with lag 0
-                  </Button>
-                </td>
-              </tr>
-            )}
-            {showCaughtUp &&
-              caughtUp.map((r) => (
-                <TopicTableRow key={r.topic} row={r} selected={selected === r.topic} onSelect={onSelect} />
-              ))}
             {matching.length === 0 && (
               <tr>
                 <td colSpan={7} className="py-3 text-center font-sans text-muted-foreground">
@@ -569,32 +564,50 @@ function TopicTableRow({
 }: {
   row: TopicRow
   selected: boolean
-  onSelect: (topic: string) => void
+  onSelect?: (topic: string) => void
 }) {
   const s = row.stats
   const change = s ? s.incoming.now - s.processing.now : null
+  const lagging = row.lag !== null && row.lag > 0
+  const nameClass = cn(
+    'block max-w-full truncate rounded px-1 py-0.5 text-left font-mono text-xs',
+    !row.caughtUp && 'text-foreground',
+  )
+  // Cells stay on one line so values arriving between reads never change row height.
+  const cell = 'truncate py-1 pr-4 text-right'
   return (
-    <tr className={cn('border-b border-border last:border-0', selected && 'bg-accent/60')}>
-      <td className="max-w-72 py-1 pr-4">
-        <Button
-          onClick={() => onSelect(row.topic)}
-          aria-pressed={selected}
-          aria-label={`Chart ${row.topic}`}
-          title={row.topic}
-          className={cn(
-            'block max-w-full cursor-pointer truncate rounded px-1 py-0.5 text-left font-mono text-xs text-foreground hover:underline',
-            focusRing,
-          )}
-        >
-          {row.topic}
-        </Button>
+    // Caught-up topics stay in place, dimmed, so rows never come and go between reads.
+    <tr
+      className={cn(
+        'border-b border-border last:border-0',
+        row.caughtUp && 'text-muted-foreground',
+        selected && 'bg-accent/60',
+      )}
+    >
+      <td className="py-1 pr-4">
+        {onSelect ? (
+          <Button
+            onClick={() => onSelect(row.topic)}
+            aria-pressed={selected}
+            aria-label={`Chart ${row.topic}`}
+            title={row.topic}
+            data-topic={row.topic}
+            className={cn(nameClass, 'cursor-pointer hover:underline', focusRing)}
+          >
+            {row.topic}
+          </Button>
+        ) : (
+          <span title={row.topic} className={nameClass}>
+            {row.topic}
+          </span>
+        )}
       </td>
-      <td className="py-1 pr-4 text-right">{formatNumber(row.lag)}</td>
-      <td className="py-1 pr-4 text-right">{row.lag > 0 ? fmtOldest(row.oldest) : '—'}</td>
-      <td className="py-1 pr-4 text-right">{s ? fmtRate(s.incoming.now) : '—'}</td>
-      <td className="py-1 pr-4 text-right">{s ? fmtRate(s.processing.now) : '—'}</td>
-      <td className="py-1 pr-4 text-right">{change === null ? '—' : fmtSignedRate(change)}</td>
-      <td className="py-1 pr-1 text-right text-muted-foreground">
+      <td className={cell}>{row.lag === null ? '—' : formatNumber(row.lag)}</td>
+      <td className={cell}>{lagging ? fmtOldest(row.oldest) : '—'}</td>
+      <td className={cell}>{s ? fmtRate(s.incoming.now) : '—'}</td>
+      <td className={cell}>{s ? fmtRate(s.processing.now) : '—'}</td>
+      <td className={cell}>{change === null ? '—' : fmtSignedRate(change)}</td>
+      <td className="truncate py-1 pr-1 text-right text-muted-foreground">
         {row.hourRate ? `${row.hourRate.atLeast ? '≥ ' : ''}${fmtRate(row.hourRate.rate)}` : '—'}
       </td>
     </tr>
@@ -615,7 +628,8 @@ function Charts({
   onClearTopic?: () => void
 }) {
   const { rows, gaps } = useMemo(() => {
-    let scoped = topic ? topicSnapshots(snapshots, topic) : snapshots
+    if (!topic) return { rows: [], gaps: [] }
+    let scoped = topicSnapshots(snapshots, topic)
     const firstRated = scoped.findIndex((s) => s.produce_rate !== null)
     if (firstRated > 0) scoped = scoped.slice(firstRated)
     return chartRows(scoped, [], intervalMs)
@@ -623,16 +637,24 @@ function Charts({
 
   return (
     <div className="min-w-0">
-      <div className="mb-2 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-        <span>Charting</span>
-        <span className="truncate font-mono text-foreground">{topic ?? 'all topics'}</span>
-        {topic && onClearTopic && (
-          <Button onClick={onClearTopic} className={sdkButtonClass('ghost', 'xs')} aria-label="Chart all topics">
-            show all topics
-          </Button>
-        )}
-      </div>
-      {rows.length < 2 ? (
+      {/* A sum across topics is dominated by the busiest ones, so multi-topic
+          groups chart one topic at a time, chosen from the table. */}
+      {topic && (
+        <div className="mb-2 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          <span>Charting</span>
+          <span className="truncate font-mono text-foreground">{topic}</span>
+          {onClearTopic && (
+            <Button onClick={onClearTopic} className={sdkButtonClass('ghost', 'xs')} aria-label="Clear charted topic">
+              Clear
+            </Button>
+          )}
+        </div>
+      )}
+      {!topic ? (
+        <Placeholder className="h-32 rounded-lg border border-dashed border-border">
+          Select a topic above to chart its lag and throughput.
+        </Placeholder>
+      ) : rows.length < 2 ? (
         <Placeholder className="h-32">Charts appear after the second read.</Placeholder>
       ) : (
         <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2">
