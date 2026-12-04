@@ -84,15 +84,35 @@ async function shot(page: Page, name: string, theme: Theme) {
   console.log(`  ${path.slice(OUT.length + 1)}`)
 }
 
+// Landing page images: the page content only, without the sidebar and header,
+// at a narrower window so text stays legible at the size the site shows it.
+// Writes <name>-content-<theme>.png.
+async function contentShot(page: Page, name: string, theme: Theme, width: number) {
+  const full = page.viewportSize()!
+  await page.setViewportSize({ width, height: Math.round(width * 0.68) })
+  await settle(page)
+  const main = page.locator('main')
+  await main.evaluate((el) => el.scrollTo(0, 0))
+  const box = (await main.boundingBox())!
+  // Trim empty space below short pages.
+  const height = Math.min(box.height, await main.evaluate((el) => el.scrollHeight))
+  const path = join(SHOTS, `${name}-content-${theme}.png`)
+  await page.screenshot({
+    path,
+    animations: 'disabled',
+    caret: 'hide',
+    clip: { x: box.x, y: box.y, width: box.width, height },
+  })
+  console.log(`  ${path.slice(OUT.length + 1)}`)
+  await page.setViewportSize(full)
+}
+
 // --- static screenshots: seed data only, no live traffic ---
 
 async function staticShots(browser: Browser, theme: Theme) {
   const ctx = await newContext(browser, theme)
   const page = await ctx.newPage()
 
-  await page.goto(url('/'))
-  await page.getByText('Partition health', { exact: false }).first().waitFor()
-  await shot(page, 'dashboard', theme)
 
   await page.goto(url('/topics'))
   await page.getByRole('cell', { name: 'app-logs', exact: true }).waitFor()
@@ -101,6 +121,7 @@ async function staticShots(browser: Browser, theme: Theme) {
   await page.goto(url('/topics/orders/partitions'))
   await page.getByRole('table').first().waitFor()
   await shot(page, 'topic-partitions', theme)
+  await contentShot(page, 'topic-partitions', theme, 1280)
 
   await page.goto(url('/topics/orders/messages'))
   await page.getByRole('button', { name: 'Fetch', exact: true }).click()
@@ -114,6 +135,7 @@ async function staticShots(browser: Browser, theme: Theme) {
   await page.getByRole('listbox', { name: 'Messages' }).getByRole('option').first().waitFor()
   await page.getByRole('listbox', { name: 'Messages' }).getByRole('option').first().click()
   await shot(page, 'search', theme)
+  await contentShot(page, 'search', theme, 1100)
 
   await page.goto(url('/brokers'))
   await page.getByText('localhost:19092').first().waitFor()
@@ -128,8 +150,8 @@ async function staticShots(browser: Browser, theme: Theme) {
   await wpage.getByRole('button', { name: 'Produce' }).click()
   const dialog = wpage.getByRole('dialog')
   await dialog.getByPlaceholder('Optional message key').fill('ord_20571144')
-  await dialog.getByRole('button', { name: 'JSON', exact: true }).click()
-  await dialog.locator('textarea').fill(
+  await dialog.getByText('JSON', { exact: true }).click()
+  await dialog.getByRole('textbox', { name: 'Message payload' }).fill(
     JSON.stringify(
       {
         orderId: 'ord_20571144',
@@ -143,10 +165,10 @@ async function staticShots(browser: Browser, theme: Theme) {
       2,
     ),
   )
-  await dialog.getByRole('button', { name: 'Header', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Add header' }).click()
   await dialog.getByPlaceholder('Header key').fill('source')
   await dialog.getByPlaceholder('Header value').fill('support-replay')
-  await dialog.locator('textarea').evaluate((el) => (el.scrollTop = 0))
+  await dialog.getByRole('textbox', { name: 'Message payload' }).evaluate((el) => (el.scrollTop = 0))
   await wpage.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await shot(wpage, 'produce-message', theme)
   await wctx.close()
@@ -173,12 +195,22 @@ async function liveShots(browser: Browser, theme: Theme) {
   const ctx = await newContext(browser, theme)
   const page = await ctx.newPage()
 
+  // With consumers running, so the group counts show stable groups.
+  await page.goto(url('/'))
+  await page.getByText('Partition health', { exact: false }).first().waitFor()
+  await shot(page, 'dashboard', theme)
+  await contentShot(page, 'dashboard', theme, 1200)
+
   await page.goto(url('/consumer-groups'))
   await page.getByText('clickstream-etl').first().waitFor()
   await shot(page, 'consumer-groups', theme)
+  await contentShot(page, 'consumer-groups', theme, 1200)
 
   await page.goto(url('/consumer-groups/clickstream-etl/lag'))
+  // A multi-topic group charts one topic at a time, picked from the table.
+  await page.getByRole('button', { name: 'Chart clickstream-raw' }).click()
   await page.getByText('Incoming vs processed', { exact: false }).first().waitFor()
+  await page.mouse.move(0, 0)
   await shot(page, 'consumer-group-lag', theme)
 
   await ctx.close()
@@ -223,6 +255,9 @@ async function type(page: Page, text: string) {
   await page.keyboard.type(text, { delay: 70 })
 }
 
+const topicSection = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Topic sections' }).getByRole('link', { name: new RegExp(`^${name}`) })
+
 async function recordDemo(browser: Browser) {
   const ctx = await newContext(browser, 'light', { viewport: DEMO_VIEWPORT, scale: 1, cursor: true })
   const page = await ctx.newPage()
@@ -241,18 +276,18 @@ async function recordDemo(browser: Browser) {
   await page.waitForTimeout(800)
 
   // Open a topic.
-  await click(page, page.getByPlaceholder(/^Search topics/), 200)
+  await click(page, page.getByPlaceholder(/^Filter topics/), 200)
   await type(page, 'user-ev')
   await page.waitForTimeout(400)
-  await click(page, page.getByRole('cell', { name: 'user-events', exact: true }), 1200)
+  await click(page, page.getByRole('link', { name: 'user-events', exact: true }), 1200)
 
   // Browse its latest messages.
-  await click(page, page.getByRole('tab', { name: 'Messages' }), 600)
+  await click(page, topicSection(page, 'Messages'), 600)
   await click(page, page.getByRole('button', { name: 'Fetch', exact: true }), 1000)
   await click(page, page.getByRole('listbox', { name: 'Messages' }).getByRole('option').nth(1), 1800)
 
   // Search by a JSON field.
-  await click(page, page.getByRole('tab', { name: 'Search' }), 600)
+  await click(page, topicSection(page, 'Search'), 600)
   await click(page, page.getByPlaceholder(/Find text anywhere/), 200)
   await type(page, 'type == "purchase"')
   await page.keyboard.press('Enter')
@@ -263,8 +298,8 @@ async function recordDemo(browser: Browser) {
   // Check the lag of the group that reads this topic.
   await click(page, page.getByRole('link', { name: 'Consumer Groups' }).first(), 1000)
   await click(page, page.getByText('clickstream-etl', { exact: true }).first(), 800)
-  await click(page, page.getByRole('tab', { name: 'Lag' }), 600)
-  await click(page, page.getByRole('button', { name: '15m', exact: true }), 3000)
+  await click(page, page.getByRole('navigation', { name: 'Consumer group sections' }).getByRole('link', { name: /Lag/ }), 600)
+  await click(page, page.getByRole('button', { name: 'Chart user-events' }), 3000)
 
   await cdp.send('Page.stopScreencast')
   await ctx.close()
