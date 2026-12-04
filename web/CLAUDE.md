@@ -79,7 +79,6 @@ src/
         ├── consumer-groups/$groupId/__layout.tsx  — section nav (Members/Offsets/Lag)
         ├── consumer-groups/$groupId/members.tsx, offsets.tsx, lag.tsx
         ├── metrics/index.tsx
-        ├── schemas/index.tsx, $schemaId/__layout.tsx, $schemaId/index.tsx
         ├── acls/index.tsx
         └── settings/index.tsx
 ```

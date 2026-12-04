@@ -23,7 +23,6 @@ import {
 } from '@ui-sdk/react/dialog'
 import { toast } from '@ui-sdk/react/toast'
 import {
-  Database,
   LayoutDashboard,
   MessageSquare,
   Monitor,
@@ -55,7 +54,6 @@ const NAV_ITEMS = [
   { page: 'topics', label: 'Topics', icon: MessageSquare, keywords: ['streams', 'partitions'] },
   { page: 'groups', label: 'Consumer Groups', icon: Users, keywords: ['consumers', 'lag', 'offsets'] },
   { page: 'brokers', label: 'Brokers', icon: Server, keywords: ['nodes', 'controller'] },
-  { page: 'schemas', label: 'Schema Registry', icon: Database, keywords: ['registry', 'avro', 'protobuf'] },
   { page: 'acls', label: 'Access Control Lists', icon: ShieldCheck, keywords: ['security', 'permissions'] },
 ] as const
 
@@ -164,8 +162,6 @@ export function CommandPalette({ clusterId }: CommandPaletteProps) {
         return navigate({ to: '/clusters/$clusterId/consumer-groups', params })
       case 'brokers':
         return navigate({ to: '/clusters/$clusterId/brokers', params })
-      case 'schemas':
-        return navigate({ to: '/clusters/$clusterId/schemas', params })
       case 'acls':
         return navigate({ to: '/clusters/$clusterId/acls', params, search: { resource: undefined } })
     }

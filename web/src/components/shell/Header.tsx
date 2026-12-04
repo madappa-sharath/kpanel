@@ -26,14 +26,12 @@ interface RouteParams {
   topicName?: string
   groupId?: string
   brokerId?: string
-  schemaId?: string
 }
 
 type SectionRoute =
   | '/clusters/$clusterId/topics'
   | '/clusters/$clusterId/consumer-groups'
   | '/clusters/$clusterId/brokers'
-  | '/clusters/$clusterId/schemas'
 
 const crumbLinkClass =
   'shrink-0 text-muted-foreground no-underline transition-colors hover:text-foreground'
@@ -47,8 +45,6 @@ function Breadcrumb({ clusterId, params }: { clusterId: string; params: RoutePar
     section = { to: '/clusters/$clusterId/consumer-groups', label: 'groups', current: params.groupId }
   } else if (params.brokerId) {
     section = { to: '/clusters/$clusterId/brokers', label: 'brokers', current: `broker-${params.brokerId}` }
-  } else if (params.schemaId) {
-    section = { to: '/clusters/$clusterId/schemas', label: 'schemas', current: params.schemaId }
   }
   if (!section) return null
 
