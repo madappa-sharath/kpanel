@@ -51,7 +51,17 @@ function TopicStats({ summary }: { summary: TopicSummary }) {
         corner={<Layers className="size-4" aria-hidden="true" />}
         value={formatNumber(summary.totalPartitions)}
         detail={
-          summary.avgPartitions ? `~${summary.avgPartitions} partitions / topic` : 'No partitions'
+          summary.largest ? (
+            <span className="flex min-w-0 gap-1">
+              <span className="shrink-0">Largest:</span>
+              <span title={summary.largest.name} className="truncate font-mono text-foreground">
+                {summary.largest.name}
+              </span>
+              <span className="shrink-0">({formatNumber(summary.largest.partitions)})</span>
+            </span>
+          ) : (
+            'No user topics'
+          )
         }
       />
       <StatCard

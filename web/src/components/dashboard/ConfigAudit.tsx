@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   Accordion,
   AccordionHeader,
@@ -38,18 +38,28 @@ export function useConfigAuditControls() {
   const [filter, setFilter] = useState<ConfigFilter>('all')
   const [query, setQuery] = useState('')
   const [openCategories, setOpenCategories] = useState<string[]>([...CONFIG_CATEGORIES])
+  const sectionRef = useRef<HTMLElement>(null)
 
   return {
+    sectionRef,
     filter,
     setFilter,
     query,
     setQuery,
     openCategories,
     setOpenCategories,
-    /** Switches to `next` and expands every category so the matches are visible. */
+    /** Switches to `next`, expands every category and scrolls the audit into view. */
     showFilter(next: ConfigFilter) {
       setFilter(next)
       setOpenCategories([...CONFIG_CATEGORIES])
+      // Wait a frame so the filtered list has rendered before scrolling to it.
+      requestAnimationFrame(() => {
+        const section = sectionRef.current
+        if (!section) return
+        const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        section.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+        section.focus({ preventScroll: true })
+      })
     },
     resetFilters() {
       setFilter('all')
@@ -310,7 +320,12 @@ export function ConfigAudit({ rules, counts, controls, hasOverview, isLoading }:
   const visibleCount = sections.reduce((sum, section) => sum + section.rules.length, 0)
 
   return (
-    <section aria-label="Cluster configuration">
+    <section
+      ref={controls.sectionRef}
+      tabIndex={-1}
+      aria-label="Cluster configuration"
+      className="scroll-mt-4 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
+    >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <SectionTitle>Broker Configuration Audit</SectionTitle>
