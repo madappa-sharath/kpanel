@@ -16,7 +16,16 @@ export const queryKeys = {
   groups: {
     all: (clusterId: string) => ['groups', clusterId] as const,
     detail: (clusterId: string, groupId: string) => ['groups', clusterId, groupId] as const,
-    lagHistory: (clusterId: string, groupId: string) => ['groups', clusterId, groupId, 'lag-history'] as const,
+    live: (clusterId: string, groupId: string) => ['groups', clusterId, groupId, 'live'] as const,
+    lagContext: (clusterId: string, groupId: string, topics: string[]) =>
+      ['groups', clusterId, groupId, 'lag-context', topics] as const,
+    lagTimestamps: (clusterId: string, groupId: string, refs: string) =>
+      ['groups', clusterId, groupId, 'lag-timestamps', refs] as const,
+    tracking: (clusterId: string, groupId: string) => ['groups', clusterId, groupId, 'tracking'] as const,
+  },
+
+  tracked: {
+    all: () => ['tracked'] as const,
   },
 
   acls: {

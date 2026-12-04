@@ -10,7 +10,7 @@ import { join } from 'node:path'
 const { KPANEL_URL: BASE, OUT_DIR: OUT, TRAFFIC_CMD, FFMPEG } = process.env as Record<string, string>
 if (!BASE || !OUT || !TRAFFIC_CMD || !FFMPEG) throw new Error('run this through run.sh')
 const CLUSTER = 'prod-eu-west'
-// Live traffic runs this long before the lag pages are captured. The server
+// Live traffic runs this long before the lag pages are captured. Tracking
 // samples lag every 5s, so this sets how much history the charts show.
 const WARMUP_MS = 150_000
 
@@ -178,8 +178,7 @@ async function liveShots(browser: Browser, theme: Theme) {
   await shot(page, 'consumer-groups', theme)
 
   await page.goto(url('/consumer-groups/clickstream-etl/lag'))
-  await page.getByRole('button', { name: '15m', exact: true }).click()
-  await page.getByText('Throughput', { exact: false }).first().waitFor()
+  await page.getByText('Incoming vs processed', { exact: false }).first().waitFor()
   await shot(page, 'consumer-group-lag', theme)
 
   await ctx.close()
@@ -318,8 +317,11 @@ try {
 
   console.log(`running live traffic for ${WARMUP_MS / 1000}s`)
   traffic = Bun.spawn(['sh', '-c', `exec ${TRAFFIC_CMD}`], { stdout: 'ignore', stderr: 'ignore' })
-  // Viewing a group's lag history starts the server sampling it.
-  await fetch(`${BASE}/api/connections/${CLUSTER}/groups/clickstream-etl/lag-history`)
+  // Tracking samples the group in the background; the Lag tab charts it.
+  await fetch(`${BASE}/api/connections/${CLUSTER}/groups/clickstream-etl/tracking`, {
+    method: 'POST',
+    body: JSON.stringify({ duration_ms: 15 * 60_000 }),
+  })
   await Bun.sleep(WARMUP_MS)
 
   for (const theme of THEMES) {

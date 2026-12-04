@@ -13,7 +13,17 @@ import type {
   SearchRequest,
   SearchResponse,
 } from '#/types/topic'
-import type { ConsumerGroup, GroupDetail, LagHistory, ResetOffsetsRequest, ResetOffsetsResult } from '#/types/consumer'
+import type {
+  ConsumerGroup,
+  GroupDetail,
+  GroupRead,
+  RecordTimestamp,
+  Tracking,
+  TrackingSummary,
+  ResetOffsetsRequest,
+  ResetOffsetsResult,
+  TopicContext,
+} from '#/types/consumer'
 import type { Broker, ClusterStatus, ClusterOverview } from '#/types/broker'
 import type { AclBinding, AclResultsResponse } from '#/types/acl'
 
@@ -130,13 +140,42 @@ export const api = {
       request<ConsumerGroup[]>(`/connections/${clusterId}/groups`),
     get: (clusterId: string, groupId: string) =>
       request<GroupDetail>(`/connections/${clusterId}/groups/${encodeURIComponent(groupId)}`),
-    lagHistory: (clusterId: string, groupId: string) =>
-      request<LagHistory>(`/connections/${clusterId}/groups/${encodeURIComponent(groupId)}/lag-history`),
+    lag: (clusterId: string, groupId: string) =>
+      request<GroupRead>(`/connections/${clusterId}/groups/${encodeURIComponent(groupId)}/lag`),
+    lagContext: (clusterId: string, groupId: string, topics: string[]) =>
+      request<TopicContext[]>(
+        `/connections/${clusterId}/groups/${encodeURIComponent(groupId)}/lag/context?` +
+          new URLSearchParams(topics.map((t) => ['topic', t])).toString(),
+      ),
+    lagTimestamps: (clusterId: string, groupId: string, partitions: { topic: string; partition: number; offset: number }[]) =>
+      request<RecordTimestamp[]>(`/connections/${clusterId}/groups/${encodeURIComponent(groupId)}/lag/timestamps`, {
+        method: 'POST',
+        body: JSON.stringify({ partitions }),
+      }),
+    tracking: (clusterId: string, groupId: string) =>
+      request<Tracking | null>(`/connections/${clusterId}/groups/${encodeURIComponent(groupId)}/tracking`),
+    startTracking: (clusterId: string, groupId: string, durationMs: number) =>
+      request<Tracking>(`/connections/${clusterId}/groups/${encodeURIComponent(groupId)}/tracking`, {
+        method: 'POST',
+        body: JSON.stringify({ duration_ms: durationMs }),
+      }),
+    stopTracking: (clusterId: string, groupId: string) =>
+      request<Tracking>(`/connections/${clusterId}/groups/${encodeURIComponent(groupId)}/tracking/stop`, {
+        method: 'POST',
+      }),
+    discardTracking: (clusterId: string, groupId: string) =>
+      request<void>(`/connections/${clusterId}/groups/${encodeURIComponent(groupId)}/tracking`, {
+        method: 'DELETE',
+      }),
     resetOffsets: (clusterId: string, groupId: string, body: ResetOffsetsRequest) =>
       request<ResetOffsetsResult>(`/connections/${clusterId}/groups/${encodeURIComponent(groupId)}/reset-offsets`, {
         method: 'POST',
         body: JSON.stringify(body),
       }),
+  },
+
+  tracked: {
+    list: () => request<TrackingSummary[]>('/tracking'),
   },
 
   acls: {

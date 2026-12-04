@@ -62,7 +62,7 @@ src/
 │   │                       SavedClusterRow, AWSContextCard, AWSAuthAlert
 │   ├── topics/           — TopicTable, topicList.ts, TopicQuickDrawer, Create/IncreasePartitions/Delete/Produce
 │   │                       modals, MessageBrowser, MessageSearch, MessageList, MessageInspector, StartPoint
-│   ├── consumer-groups/  — GroupTable, groupList.ts, GroupQuickDrawer, ResetOffsetsModal, SessionHistory, lagStats.ts
+│   ├── consumer-groups/  — GroupTable, groupList.ts, GroupQuickDrawer, ResetOffsetsModal, LiveLag, lagStats.ts, liveFacts.ts
 │   ├── acls/             — AclTable, AclErrorState, CreateAclModal, IamAclNotice, AclsLink
 │   └── metrics/          — MetricsChart, MetricsSection, MetricsErrorBanner, TimeRangePicker
 └── routes/

@@ -1,4 +1,5 @@
-import { ReferenceArea } from 'recharts'
+import { ReferenceArea, ReferenceLine } from 'recharts'
+import type { LagEvent } from '#/types/consumer'
 
 export const SESSION_SYNC_ID = 'lag-session'
 export const SESSION_CHART_HEIGHT = 180
@@ -26,5 +27,12 @@ export function gapAreas(gaps: { from: number; to: number }[]) {
       ifOverflow="hidden"
       label={{ value: 'no samples', position: 'insideTop', fill: 'var(--muted-foreground)', fontSize: 11 }}
     />
+  ))
+}
+
+// A dashed line at each recorded event; the events are listed under the charts.
+export function eventLines(events: LagEvent[]) {
+  return [...new Set(events.map((e) => e.ts))].map((ts) => (
+    <ReferenceLine key={ts} x={ts} stroke="var(--muted-foreground)" strokeDasharray="2 3" ifOverflow="hidden" />
   ))
 }

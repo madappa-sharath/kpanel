@@ -102,9 +102,9 @@ func TestOffsetRates_SplitsByTopic(t *testing.T) {
 	assertRate(t, "consume", d.consume, ptr(5.0))
 }
 
-func TestLagSeries_FillsRatesFromPreviousSnapshot(t *testing.T) {
+func TestTracking_FillsRatesFromPreviousSnapshot(t *testing.T) {
 	tp := topicPartition{"orders", 0}
-	s := newLagSeries(time.Hour, time.UnixMilli(0))
+	s := newTracking("c", "g", time.UnixMilli(0), time.Hour)
 
 	s.record(LagSnapshot{Ts: 0}, offs{tp: {committed: 0, end: 0}})
 	s.record(LagSnapshot{Ts: 5_000}, offs{tp: {committed: 25, end: 100}})
@@ -117,20 +117,9 @@ func TestLagSeries_FillsRatesFromPreviousSnapshot(t *testing.T) {
 	assertRate(t, "consume", h[1].ConsumeRate, ptr(5.0))
 }
 
-func TestLagSeries_KeepsOnlyRetention(t *testing.T) {
-	s := newLagSeries(10*time.Second, time.UnixMilli(0))
-	for i := int64(1); i <= 5; i++ {
-		s.record(LagSnapshot{Ts: i * 5_000}, offs{})
-	}
-	h := s.view().Snapshots
-	if len(h) != 3 || h[0].Ts != 15_000 || h[2].Ts != 25_000 {
-		t.Fatalf("got %+v, want the last 10s", h)
-	}
-}
-
-func TestLagSeries_UseClusterDropsHistoryOnChange(t *testing.T) {
+func TestTracking_UseClusterDropsHistoryOnChange(t *testing.T) {
 	tp := topicPartition{"orders", 0}
-	s := newLagSeries(time.Hour, time.UnixMilli(0))
+	s := newTracking("c", "g", time.UnixMilli(0), time.Hour)
 	s.useCluster("a")
 	s.record(LagSnapshot{Ts: 0}, offs{tp: {committed: 0, end: 0}})
 	s.useCluster("a")
@@ -145,9 +134,9 @@ func TestLagSeries_UseClusterDropsHistoryOnChange(t *testing.T) {
 	}
 }
 
-func TestLagSeries_ResetBaselineHidesResetAsConsumption(t *testing.T) {
+func TestTracking_ResetBaselineHidesResetAsConsumption(t *testing.T) {
 	tp := topicPartition{"orders", 0}
-	s := newLagSeries(time.Hour, time.UnixMilli(0))
+	s := newTracking("c", "g", time.UnixMilli(0), time.Hour)
 	s.record(LagSnapshot{Ts: 0}, offs{tp: {committed: 0, end: 1_000_000}})
 
 	s.resetBaseline(7_000)
@@ -167,9 +156,9 @@ func TestLagSeries_ResetBaselineHidesResetAsConsumption(t *testing.T) {
 	assertRate(t, "produce", h[2].ProduceRate, ptr(20.0))
 }
 
-func TestLagSeries_NoRatesAcrossLongGap(t *testing.T) {
+func TestTracking_NoRatesAcrossLongGap(t *testing.T) {
 	tp := topicPartition{"orders", 0}
-	s := newLagSeries(time.Hour, time.UnixMilli(0))
+	s := newTracking("c", "g", time.UnixMilli(0), time.Hour)
 	s.record(LagSnapshot{Ts: 0}, offs{tp: {committed: 0, end: 0}})
 	gap := lagRateMaxGap.Milliseconds() + 1
 	s.record(LagSnapshot{Ts: gap}, offs{tp: {committed: 500, end: 900}})
@@ -181,27 +170,101 @@ func TestLagSeries_NoRatesAcrossLongGap(t *testing.T) {
 	assertRate(t, "produce", h[2].ProduceRate, ptr(20.0))
 }
 
-func TestLagStore_WatchReusesSeries(t *testing.T) {
+func TestLagStore_StartExtendsActiveTracking(t *testing.T) {
 	ls := NewLagStore()
-	a, created := ls.watch("c", "g", time.UnixMilli(0))
+	a, created := ls.start("c", "g", time.UnixMilli(0), time.Minute)
 	if !created {
-		t.Fatal("first watch should create")
+		t.Fatal("first start should create")
 	}
-	b, created := ls.watch("c", "g", time.UnixMilli(1_000))
+	b, created := ls.start("c", "g", time.UnixMilli(30_000), time.Minute)
 	if created || a != b {
-		t.Fatal("second watch should reuse the series")
+		t.Fatal("start while active should extend the same tracking")
 	}
-	if idle := a.idle(time.UnixMilli(3_000)); idle != 2*time.Second {
-		t.Fatalf("idle: got %v, want 2s", idle)
+	if got := a.view().EndsAt; got != 90_000 {
+		t.Fatalf("ends at: got %d, want 90000", got)
 	}
-	if ls.expire("c", "g", a, time.UnixMilli(3_000), 5*time.Second) {
-		t.Fatal("expired before ttl")
+	a.finish(time.UnixMilli(40_000))
+	if v := a.view(); v.StoppedAt == nil || *v.StoppedAt != 40_000 {
+		t.Fatalf("stopped at: got %v, want 40000", v.StoppedAt)
 	}
-	if !ls.expire("c", "g", a, time.UnixMilli(7_000), 5*time.Second) {
-		t.Fatal("not expired after ttl")
+	c, created := ls.start("c", "g", time.UnixMilli(50_000), time.Minute)
+	if !created || c == a {
+		t.Fatal("start after stop should replace the tracking")
 	}
-	if _, created := ls.watch("c", "g", time.UnixMilli(8_000)); !created {
-		t.Fatal("watch after expiry should create")
+	ls.discardConnection("c", time.UnixMilli(60_000))
+	if ls.get("c", "g") != nil || c.active() {
+		t.Fatal("discarding the connection should stop and remove its tracked")
+	}
+}
+
+func TestTracking_FinishIsCappedAtEnd(t *testing.T) {
+	r := newTracking("c", "g", time.UnixMilli(0), time.Minute)
+	r.finish(time.UnixMilli(5 * 60_000))
+	r.finish(time.UnixMilli(9 * 60_000)) // second call is a no-op
+	if v := r.view(); *v.StoppedAt != 60_000 {
+		t.Fatalf("stopped at: got %d, want 60000", *v.StoppedAt)
+	}
+}
+
+func TestTracking_ObserveEmitsMemberAndStateEvents(t *testing.T) {
+	r := newTracking("c", "g", time.UnixMilli(0), time.Hour)
+	a := liveMember{ID: "m-a", ClientID: "svc-0"}
+	b := liveMember{ID: "m-b", ClientID: "svc-1"}
+	r.observe(0, "Stable", []liveMember{a})
+	r.observe(5_000, "Stable", []liveMember{a})
+	r.observe(10_000, "PreparingRebalance", []liveMember{a, b})
+	r.observe(15_000, "Stable", []liveMember{b})
+	got := r.view().Events
+	want := []lagEvent{
+		{Ts: 10_000, Kind: "members", Detail: "joined: svc-1"},
+		{Ts: 10_000, Kind: "state", Detail: "Stable → PreparingRebalance"},
+		{Ts: 15_000, Kind: "members", Detail: "left: svc-0"},
+		{Ts: 15_000, Kind: "state", Detail: "PreparingRebalance → Stable"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("events: got %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("event %d: got %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestSnapshotFromRead_CountsCommittedPartitionsOnly(t *testing.T) {
+	lag := int64(40)
+	snap, offsets := snapshotFromRead(groupRead{Ts: 1, Partitions: []livePartition{
+		{Topic: "orders", Partition: 0, Committed: 60, End: 100, Lag: &lag},
+		{Topic: "orders", Partition: 1, Committed: -1, End: 500},
+	}})
+	if snap.TotalLag != 40 || snap.ByTopic["orders"] != 40 {
+		t.Fatalf("lag: got %d / %v, want 40", snap.TotalLag, snap.ByTopic)
+	}
+	if o := offsets[topicPartition{"orders", 1}]; o.committed != -1 || o.end != 500 {
+		t.Fatalf("uncommitted partition offsets: got %+v", o)
+	}
+}
+
+func TestCountSince(t *testing.T) {
+	tests := []struct {
+		name              string
+		after, start, end int64
+		want              int64
+		wantAtLeast       bool
+	}{
+		{"records inside the window", 80, 0, 100, 20, false},
+		{"nothing inside the window", 100, 0, 100, 0, false},
+		{"no offset after the time", -1, 0, 100, 0, false},
+		{"whole retained log inside the window", 50, 50, 100, 50, true},
+		{"empty partition", 0, 0, 0, 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			n, atLeast := countSince(tt.after, tt.start, tt.end)
+			if n != tt.want || atLeast != tt.wantAtLeast {
+				t.Fatalf("got %d/%v, want %d/%v", n, atLeast, tt.want, tt.wantAtLeast)
+			}
+		})
 	}
 }
 

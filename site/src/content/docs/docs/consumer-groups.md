@@ -1,7 +1,7 @@
 ---
 title: "Consumer groups"
 seoTitle: "Kafka consumer lag history and offset reset | kpanel"
-description: "Kafka consumer group members, offsets and per-partition lag in kpanel, with a sampled lag and throughput history and offset reset with a preview."
+description: "Kafka consumer group members, offsets and per-partition lag in kpanel, with live consumer progress, background tracking and offset reset with a preview."
 ---
 
 ## Group list
@@ -16,33 +16,37 @@ A group has three tabs.
 
 **Offsets** lists each topic partition the group has committed offsets for: the committed offset, the log end offset, the lag, and the member that owns the partition. It also shows the total lag.
 
-**Lag** shows the lag history described below. For AWS MSK connections it also shows CloudWatch charts: `SumOffsetLag` (offset lag) and `EstimatedMaxTimeLag` (time lag) per topic, with the topic's bytes in and out.
+**Lag** shows the group's progress, described below. For AWS MSK connections it also shows CloudWatch charts: `SumOffsetLag` (offset lag) and `EstimatedMaxTimeLag` (time lag) per topic, with the topic's bytes in and out.
 
-## Lag history and throughput
+## Consumer progress
 
-When you open the Lag tab, the kpanel server starts sampling the group every 5 seconds. Each sample records:
+While the Lag tab is open and visible, kpanel reads the group's offsets every 5 seconds. The reads are kept in the browser. Nothing runs on the server, and leaving the page stops the reads and discards them.
 
-- Total lag, and lag per topic
-- **Incoming**: messages per second produced to the group's partitions
-- **Processed**: messages per second the group committed past
-- The number of partitions whose committed offset moved
+The tab shows:
 
-The tab charts lag in messages, and incoming and processed throughput in messages per second as a 15-second average. Rates appear after the second sample.
+- **Lag**: messages between each partition's committed offset and its end offset. Partitions without a committed offset are not counted.
+- **Oldest waiting**: the age of the first unprocessed message, taken from its record timestamp. With `CreateTime`, the producer sets the timestamp, so producer clock skew or replayed records shift it. With `LogAppendTime`, the broker sets it. kpanel looks up the 64 most lagging partitions. When a partition is not looked up, or its lookup fails, the value shows as `≥`. Looking up a timestamp needs read access to the topic.
+- **Incoming** and **Processed**: messages per second produced to the group's partitions, and committed past by the group. Both come from the same reads, averaged over the last 30 seconds. For a group that commits less often, the average covers two commit intervals. Both need a second read, about 2 seconds after the page opens.
+- **Backlog change**: incoming minus processed. While it is negative, kpanel shows how long the backlog takes to clear at these rates. While it is positive and the group is still processing, kpanel says so. This covers a bulk load that arrives faster than the group processes it.
+- **Kafka** rates: messages produced over the last 1 minute, 15 minutes and 1 hour, from the topic's time index. These cover time before you opened the page.
 
-Sampling continues for 4 hours after you last viewed the tab, so you can leave and come back to a continuous history. kpanel keeps the last 4 hours of samples. The history is kept in memory only. It is lost when kpanel stops.
+A group that reads more than one topic gets a table with one row per topic, sorted by oldest waiting. Topics with lag 0 are folded into one row. Select a topic to chart it on its own and list its partitions.
 
-From the samples, kpanel shows a status for the group, and for each topic when the group reads more than one:
+kpanel flags three conditions in red:
 
-| Status | Meaning |
+| Flag | Meaning |
 |---|---|
-| Caught up | Lag is 0 |
-| Keeping up | The group trails only by what arrived since its last commit |
-| Draining | Lag is going down. kpanel shows an estimate of when it clears |
-| Not shrinking | The group is consuming but lag is not going down |
-| Falling behind | Lag is growing |
-| No progress / Stalled | Messages are arriving but the group is not committing |
-| Idle | No lag and no traffic |
-| Measuring | Waiting for the first commit to measure against |
+| No members | The group has lag and no members are connected |
+| Partitions with lag and no member | Members are connected, but no member is assigned these partitions |
+| Messages deleted before they were read | The committed offset is below the log start offset. Retention removed messages the group never read. Not shown for compacted topics |
+
+## Tracking
+
+To keep sampling after you leave the page, click **Track** and pick 15 minutes, 1 hour or 4 hours. The kpanel server samples the group every 5 seconds until the time runs out or you click **Stop**. The header shows how many groups are tracked. Click it to go to one.
+
+While a group is tracked, kpanel also notes when members join or leave, when the group state changes, and when offsets are reset through kpanel. These appear as dashed lines on the charts and are listed under them. Use the **Since you opened this page** / **Tracked** switch to choose which samples the tab shows.
+
+When tracking stops, its samples stay until you click **Discard**, track the group again, or kpanel stops. Tracked samples are kept in memory only.
 
 ## Reset offsets
 

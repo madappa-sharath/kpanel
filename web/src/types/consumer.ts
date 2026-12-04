@@ -56,13 +56,82 @@ export interface TopicRate {
   commits: number
 }
 
-export interface LagHistory {
+// One read of the group's offsets. Committed is -1 and lag null where the
+// group has no commit yet.
+export interface LivePartition {
+  topic: string
+  partition: number
+  committed: number
+  start: number
+  end: number
+  lag: number | null
+  member_id?: string
+  client_id?: string
+}
+
+export interface LiveMember {
+  id: string
+  client_id: string
+  host: string
+}
+
+export interface GroupRead {
+  ts: number
+  state: string
+  members: LiveMember[]
+  partitions: LivePartition[]
+}
+
+export interface IncomingWindow {
+  window_ms: number
+  messages: number
+  // Retention removed records that may fall inside the window.
+  at_least: boolean
+}
+
+export interface TopicContext {
+  topic: string
+  compacted: boolean
+  timestamp_type: 'CreateTime' | 'LogAppendTime' | string
+  incoming: IncomingWindow[]
+  error?: string
+}
+
+export interface RecordTimestamp {
+  topic: string
+  partition: number
+  offset: number
+  record_offset: number
+  timestamp: number | null
+  reason?: 'out_of_range' | 'not_authorized' | 'no_record' | 'error'
+  error?: string
+}
+
+export interface LagEvent {
+  ts: number
+  kind: 'members' | 'state' | 'reset'
+  detail: string
+}
+
+export interface Tracking {
+  connection_id: string
+  group_id: string
   interval_ms: number
-  retention_ms: number
-  watch_ttl_ms: number
-  sampling_since: number
+  started_at: number
+  ends_at: number
+  stopped_at: number | null
   last_error?: string
   snapshots: LagSnapshot[]
+  events: LagEvent[]
+}
+
+export interface TrackingSummary {
+  connection_id: string
+  group_id: string
+  started_at: number
+  ends_at: number
+  stopped_at: number | null
+  samples: number
 }
 
 export interface ResetOffsetsDiff {
