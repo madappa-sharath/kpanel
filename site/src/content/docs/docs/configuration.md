@@ -11,6 +11,7 @@ kpanel has no config file to write by hand. You add connections in the UI. A few
 | Variable | Default | Description |
 |---|---|---|
 | `KPANEL_PORT` | `8080` | HTTP port. If the port is in use, kpanel picks a free one and prints it. |
+| `KPANEL_HOST` | `127.0.0.1` | Listen address. Set `0.0.0.0` to accept connections from other hosts. The container image sets `0.0.0.0`. |
 | `KPANEL_CONFIG_DIR` | `~/.kpanel` | Config directory. |
 | `KPANEL_NO_BROWSER` | unset | Set to any value to stop kpanel from opening your browser at startup. |
 | `AWS_PROFILE` | `default` | AWS profile for MSK discovery and for imported MSK connections. `AWS_DEFAULT_PROFILE` also works. |
