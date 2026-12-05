@@ -36,10 +36,7 @@ import { MetricsPage } from './routes/clusters/$clusterId/metrics/index'
 // Cluster settings
 import { ClusterSettingsPage } from './routes/clusters/$clusterId/settings/index'
 
-// Schema + ACL pages
-import { SchemasPage } from './routes/clusters/$clusterId/schemas/index'
-import { SchemaLayout } from './routes/clusters/$clusterId/schemas/$schemaId/__layout'
-import { SchemaDetailPage } from './routes/clusters/$clusterId/schemas/$schemaId/index'
+// ACL pages
 import { AclsPage } from './routes/clusters/$clusterId/acls/index'
 
 // ─── Root ────────────────────────────────────────────────────────────────────
@@ -199,26 +196,6 @@ const groupLagRoute = createRoute({
   component: GroupLagPage,
 })
 
-// ─── Schema routes ────────────────────────────────────────────────────────────
-const schemasRoute = createRoute({
-  getParentRoute: () => clusterRoute,
-  path: '/schemas',
-  component: SchemasPage,
-})
-
-// schemaRoute acts as a layout (breadcrumb) parent, consistent with topicRoute/groupRoute
-const schemaRoute = createRoute({
-  getParentRoute: () => clusterRoute,
-  path: '/schemas/$schemaId',
-  component: SchemaLayout,
-})
-
-const schemaDetailRoute = createRoute({
-  getParentRoute: () => schemaRoute,
-  path: '/',
-  component: SchemaDetailPage,
-})
-
 // ─── Metrics route ────────────────────────────────────────────────────────────
 const clusterMetricsRoute = createRoute({
   getParentRoute: () => clusterRoute,
@@ -269,8 +246,6 @@ const routeTree = rootRoute.addChildren([
         groupLagRoute,
       ]),
       clusterMetricsRoute,
-      schemasRoute,
-      schemaRoute.addChildren([schemaDetailRoute]),
       aclsRoute,
       clusterSettingsRoute,
     ]),
