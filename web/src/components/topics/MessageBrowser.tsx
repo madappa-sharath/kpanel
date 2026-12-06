@@ -6,7 +6,7 @@ import { OptionSelect } from '#/components/shared/OptionSelect'
 import { sdkButtonClass, sdkToggleClass } from '#/components/sdk/styles'
 import { cn, formatNumber } from '#/lib/utils'
 import type { Message, PeekRequest } from '#/types/topic'
-import { MessageFilterInput, MessageList, filterMessages } from './MessageList'
+import { MessageList, MessageListTools, filterMessages } from './MessageList'
 import {
   NEWEST,
   StartPointControls,
@@ -55,6 +55,8 @@ function LiveToggle({ live, onLiveChange }: { live: boolean; onLiveChange: (live
 }
 
 interface MessageBrowserProps {
+  clusterId: string
+  topicName: string
   messages: Message[]
   isLoading: boolean
   partitions: number[]
@@ -66,6 +68,8 @@ interface MessageBrowserProps {
 
 /** Fetches records from a start point, once or repeatedly in live-tail mode. */
 export function MessageBrowser({
+  clusterId,
+  topicName,
   messages,
   isLoading,
   partitions,
@@ -168,11 +172,13 @@ export function MessageBrowser({
             <span className="font-mono text-xs tabular-nums text-muted-foreground">
               {formatNumber(messages.length)} loaded
             </span>
-            <MessageFilterInput
+            <MessageListTools
               value={filterText}
               onChange={setFilterText}
               total={messages.length}
-              shown={displayMessages.length}
+              shown={displayMessages}
+              clusterId={clusterId}
+              topicName={topicName}
             />
           </div>
         )}

@@ -31,6 +31,32 @@ const MESSAGES: Message[] = [
   },
 ]
 
+/** Captures blob downloads started through an anchor click. */
+function stubDownloads() {
+  const blobs: Blob[] = []
+  const names: string[] = []
+  const origCreate = URL.createObjectURL
+  const origRevoke = URL.revokeObjectURL
+  const origClick = HTMLAnchorElement.prototype.click
+  URL.createObjectURL = (b: Blob) => {
+    blobs.push(b)
+    return 'blob:test'
+  }
+  URL.revokeObjectURL = () => {}
+  HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+    names.push(this.download)
+  }
+  return {
+    blobs,
+    names,
+    restore() {
+      URL.createObjectURL = origCreate
+      URL.revokeObjectURL = origRevoke
+      HTMLAnchorElement.prototype.click = origClick
+    },
+  }
+}
+
 describe('MessageBrowser and MessageList', () => {
   it('renders inline payload previews, opens resizable inspector, switches views, and exposes named controls to agents', async () => {
     const user = userEvent.setup()
@@ -38,6 +64,8 @@ describe('MessageBrowser and MessageList', () => {
 
     render(
       <MessageBrowser
+        clusterId="local"
+        topicName="orders"
         messages={MESSAGES}
         isLoading={false}
         partitions={[0, 1]}
@@ -78,7 +106,7 @@ describe('MessageBrowser and MessageList', () => {
     const user = userEvent.setup()
 
     render(
-      <MessageBrowser messages={MESSAGES} isLoading={false} partitions={[0, 1]} onFetch={() => {}} />,
+      <MessageBrowser clusterId="local" topicName="orders" messages={MESSAGES} isLoading={false} partitions={[0, 1]} onFetch={() => {}} />,
     )
 
     const firstRow = screen.getByRole('option', { name: /order-101/i })
@@ -93,12 +121,46 @@ describe('MessageBrowser and MessageList', () => {
     expect(document.activeElement).toBe(screen.getByRole('option', { name: /order-205/i }))
   })
 
+  it('exports only the filtered rows in the chosen format', async () => {
+    const user = userEvent.setup()
+    const dl = stubDownloads()
+    try {
+      render(
+        <MessageBrowser clusterId="local" topicName="orders" messages={MESSAGES} isLoading={false} partitions={[0, 1]} onFetch={() => {}} />,
+      )
+      const filter = screen.getByRole('searchbox', { name: 'Filter loaded messages' })
+      expect(screen.getByRole('button', { name: 'Export 2 messages' }).textContent).toBe('Export')
+
+      // A filter that matches every row does not narrow the export.
+      await user.type(filter, 'order')
+      expect(screen.getByRole('button', { name: 'Export 2 messages' }).textContent).toBe('Export')
+
+      await user.clear(filter)
+      await user.type(filter, 'pending')
+      const trigger = screen.getByRole('button', { name: 'Export 1 message' })
+      expect(trigger.textContent).toBe('Export 1')
+
+      await user.click(trigger)
+      await user.click(await screen.findByRole('menuitem', { name: 'NDJSON' }))
+
+      expect(dl.names).toHaveLength(1)
+      expect(dl.names[0]).toMatch(/^local-orders-\d{8}-\d{6}\.ndjson$/)
+      const lines = (await dl.blobs[0].text()).trimEnd().split('\n')
+      expect(lines).toHaveLength(1)
+      expect(JSON.parse(lines[0])).toMatchObject({ partition: 1, offset: 205, key: 'order-205' })
+    } finally {
+      dl.restore()
+    }
+  })
+
   it('toggles Live tail with keyboard/click and fetches messages', async () => {
     const user = userEvent.setup()
     const onFetch = mock(() => {})
 
     render(
       <MessageBrowser
+        clusterId="local"
+        topicName="orders"
         messages={[]}
         isLoading={false}
         partitions={[0, 1]}
@@ -120,6 +182,8 @@ describe('MessageBrowser and MessageList', () => {
     const onFetch = mock(() => {})
     const { rerender } = render(
       <MessageBrowser
+        clusterId="local"
+        topicName="orders"
         messages={[]}
         isLoading={false}
         partitions={[0, 1, 2]}
@@ -130,6 +194,8 @@ describe('MessageBrowser and MessageList', () => {
 
     rerender(
       <MessageBrowser
+        clusterId="local"
+        topicName="orders"
         messages={[]}
         isLoading={false}
         partitions={[0, 1, 2]}
@@ -158,7 +224,7 @@ describe('MessageSearch', () => {
       duration_ms: 42,
     }))
 
-    render(<MessageSearch partitions={[0, 1]} onSearch={onSearch} />)
+    render(<MessageSearch clusterId="local" topicName="orders" partitions={[0, 1]} onSearch={onSearch} />)
 
     await user.click(screen.getByRole('button', { name: 'Query syntax guide' }))
     await user.click(screen.getByRole('button', { name: 'status != "done"' }))
@@ -173,5 +239,41 @@ describe('MessageSearch', () => {
       expect(onSearch).toHaveBeenCalledTimes(1)
     })
     expect(screen.getByText(/order-101/)).toBeTruthy()
+  })
+
+  it('exports filtered search results as CSV from the keyboard', async () => {
+    const user = userEvent.setup()
+    const dl = stubDownloads()
+    const onSearch = mock(async (): Promise<SearchResponse> => ({
+      messages: MESSAGES,
+      scanned: 250,
+      matched: 2,
+      searchable: 250,
+      truncated: false,
+      limit_reached: false,
+      timed_out: false,
+      duration_ms: 42,
+    }))
+    try {
+      render(<MessageSearch clusterId="local" topicName="orders" partitions={[0, 1]} onSearch={onSearch} />)
+      await user.type(screen.getByRole('searchbox', { name: 'Search topic messages' }), 'order')
+      await user.click(screen.getByRole('button', { name: 'Search' }))
+      await user.type(await screen.findByRole('searchbox', { name: 'Filter loaded messages' }), 'paid')
+
+      const trigger = screen.getByRole('button', { name: 'Export 1 message' })
+      trigger.focus()
+      await user.keyboard('{Enter}')
+      await screen.findByRole('menuitem', { name: 'CSV' })
+      await user.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+      await waitFor(() => expect(dl.names).toHaveLength(1))
+
+      expect(dl.names[0]).toMatch(/^local-orders-\d{8}-\d{6}\.csv$/)
+      const rows = (await dl.blobs[0].text()).trimEnd().split('\r\n')
+      expect(rows[0]).toBe('partition,offset,timestamp,key,value,headers')
+      expect(rows).toHaveLength(2)
+      expect(rows[1]).toStartWith('0,101,2026-11-30T12:00:00.000Z,order-101,')
+    } finally {
+      dl.restore()
+    }
   })
 })

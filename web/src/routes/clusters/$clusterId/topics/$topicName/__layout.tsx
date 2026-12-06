@@ -246,6 +246,8 @@ function TopicLayoutInner({ clusterId, topicName }: { clusterId: string; topicNa
           )}
           <div className="min-h-0 flex-1">
             <MessageBrowser
+              clusterId={clusterId}
+              topicName={topicName}
               messages={peek.messages}
               isLoading={peek.isLoading}
               partitions={partitions}
@@ -259,6 +261,8 @@ function TopicLayoutInner({ clusterId, topicName }: { clusterId: string; topicNa
         <div className={cn('mx-auto flex h-full w-full max-w-7xl flex-col px-6 py-4', current !== 'search' && 'hidden')}>
           <div className="min-h-0 flex-1">
             <MessageSearch
+              clusterId={clusterId}
+              topicName={topicName}
               partitions={partitions}
               onSearch={(opts) => api.topics.search(clusterId, topicName, opts)}
             />
