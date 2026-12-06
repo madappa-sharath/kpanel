@@ -2,10 +2,11 @@ package credentials_test
 
 import (
 	"os"
+	"strings"
 	"testing"
 
-	"github.com/zalando/go-keyring"
 	"github.com/kpanel/kpanel/internal/credentials"
+	"github.com/zalando/go-keyring"
 )
 
 func TestMain(m *testing.M) {
@@ -84,5 +85,40 @@ func TestSet_EmptyPassword(t *testing.T) {
 	}
 	if got.Password != "" {
 		t.Errorf("expected empty password, got %q", got.Password)
+	}
+}
+
+func TestSecret_RoundTripAcrossChunks(t *testing.T) {
+	want := strings.Repeat("0123456789", 500) // spans several chunks
+	if err := credentials.SetSecret("secret-ref", want); err != nil {
+		t.Fatalf("SetSecret: %v", err)
+	}
+	got, err := credentials.GetSecret("secret-ref")
+	if err != nil {
+		t.Fatalf("GetSecret: %v", err)
+	}
+	if got != want {
+		t.Fatalf("GetSecret: got %d bytes, want %d", len(got), len(want))
+	}
+
+	// Overwriting with a shorter value drops the extra chunks.
+	if err := credentials.SetSecret("secret-ref", "short"); err != nil {
+		t.Fatalf("SetSecret: %v", err)
+	}
+	if got, _ := credentials.GetSecret("secret-ref"); got != "short" {
+		t.Fatalf("GetSecret after overwrite: got %q", got)
+	}
+	if _, err := keyring.Get("kpanel", "secret-ref#1"); err == nil {
+		t.Fatal("stale chunk #1 still present after overwrite")
+	}
+
+	if err := credentials.DeleteSecret("secret-ref"); err != nil {
+		t.Fatalf("DeleteSecret: %v", err)
+	}
+	if _, err := credentials.GetSecret("secret-ref"); err == nil {
+		t.Fatal("GetSecret after delete: expected error")
+	}
+	if _, err := keyring.Get("kpanel", "secret-ref#0"); err == nil {
+		t.Fatal("chunk #0 still present after delete")
 	}
 }
