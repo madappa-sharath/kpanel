@@ -31,17 +31,12 @@ func buildOpts(ctx context.Context, cluster *config.Cluster) ([]kgo.Opt, error) 
 	tlsNeeded := awsIAM || (cluster.TLS != nil && cluster.TLS.Enabled)
 
 	if tlsNeeded {
-		// Use a custom CA pool when a cert file has been uploaded; otherwise use the system pool.
-		if cluster.TLS != nil && cluster.TLS.CACertPath != "" {
-			pem, err := os.ReadFile(cluster.TLS.CACertPath)
-			if err != nil {
-				return nil, fmt.Errorf("read CA cert %q: %w", cluster.TLS.CACertPath, err)
-			}
-			pool := x509.NewCertPool()
-			if !pool.AppendCertsFromPEM(pem) {
-				return nil, fmt.Errorf("CA cert %q: no valid PEM blocks found", cluster.TLS.CACertPath)
-			}
-			opts = append(opts, kgo.DialTLSConfig(&tls.Config{RootCAs: pool}))
+		tlsCfg, err := buildTLSConfig(cluster.TLS)
+		if err != nil {
+			return nil, err
+		}
+		if tlsCfg != nil {
+			opts = append(opts, kgo.DialTLSConfig(tlsCfg))
 		} else {
 			opts = append(opts, kgo.DialTLS())
 		}
@@ -117,6 +112,45 @@ func buildOpts(ctx context.Context, cluster *config.Cluster) ([]kgo.Opt, error) 
 	}
 
 	return opts, nil
+}
+
+// buildTLSConfig returns the TLS config for a cluster's custom CA and client
+// certificate, or nil when neither is set and the system defaults apply.
+func buildTLSConfig(t *config.TLSConfig) (*tls.Config, error) {
+	if t == nil || (t.CACertPath == "" && t.ClientCertPath == "") {
+		return nil, nil
+	}
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+
+	if t.CACertPath != "" {
+		pem, err := os.ReadFile(t.CACertPath)
+		if err != nil {
+			return nil, fmt.Errorf("read CA cert %q: %w", t.CACertPath, err)
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pem) {
+			return nil, fmt.Errorf("CA cert %q: no valid PEM blocks found", t.CACertPath)
+		}
+		cfg.RootCAs = pool
+	}
+
+	if t.ClientCertPath != "" {
+		certPEM, err := os.ReadFile(t.ClientCertPath)
+		if err != nil {
+			return nil, fmt.Errorf("read client cert %q: %w", t.ClientCertPath, err)
+		}
+		keyPEM, err := credentials.GetSecret(t.ClientKeyRef)
+		if err != nil {
+			return nil, fmt.Errorf("get client key: %w", err)
+		}
+		pair, err := tls.X509KeyPair(certPEM, []byte(keyPEM))
+		if err != nil {
+			return nil, fmt.Errorf("load client certificate: %w", err)
+		}
+		cfg.Certificates = []tls.Certificate{pair}
+	}
+
+	return cfg, nil
 }
 
 // NewClient creates a franz-go kadm admin client configured for the given cluster.

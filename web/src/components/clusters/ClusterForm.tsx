@@ -15,16 +15,17 @@ import { cn, slugify } from '#/lib/utils'
 import type { Cluster, Platform } from '#/types/cluster'
 import {
   AwsAuthFields,
-  CaCertInput,
   ClusterColorField,
   FormError,
   SaslAuthFields,
   TextField,
+  TlsFields,
 } from './ClusterFormFields'
 import { EditClusterForm } from './EditClusterForm'
 import {
   EMPTY_FORM,
   PLATFORMS,
+  clientPairIncomplete,
   toClusterRequest,
   type ClusterFormState,
   type PatchForm,
@@ -111,8 +112,6 @@ function PlatformStep({ platform, patch }: { platform: Platform; patch: PatchFor
 }
 
 function ConnectionStep({ form, patch }: { form: ClusterFormState; patch: PatchForm }) {
-  const certKb = Math.round((form.tlsCaCert.length / 1024) * 10) / 10
-
   return (
     <>
       <TextField
@@ -145,16 +144,7 @@ function ConnectionStep({ form, patch }: { form: ClusterFormState; patch: PatchF
           <SwitchThumb className={sdkSwitchThumbClass} />
         </Switch>
       </div>
-      {form.tlsEnabled && (
-        <div className="space-y-1.5">
-          <CaCertInput id="tls-ca-cert-add" onChange={(tlsCaCert) => patch({ tlsCaCert })} />
-          {form.tlsCaCert && (
-            <p className="text-xs text-emerald-600 dark:text-emerald-400">
-              {certKb} KB ready to upload
-            </p>
-          )}
-        </div>
-      )}
+      {form.tlsEnabled && <TlsFields idPrefix="tls-add" form={form} patch={patch} />}
 
       {form.name && (
         <p className="text-xs text-muted-foreground">
@@ -210,7 +200,7 @@ function AddClusterWizard({ onSuccess, onCancel }: { onSuccess: () => void; onCa
           <ConnectionStep form={form} patch={patch} />
           <div className="flex justify-between pt-1">
             {backButton('platform')}
-            {nextButton('auth', !form.name || !form.brokers)}
+            {nextButton('auth', !form.name || !form.brokers || clientPairIncomplete(form))}
           </div>
         </div>
       )}

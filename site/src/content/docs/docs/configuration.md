@@ -33,10 +33,11 @@ kpanel creates the directory on first start.
 |---|---|
 | `config.json` | Your connections: name, ID, platform, color, brokers, auth mechanism, TLS setting, and AWS profile, region and cluster name for MSK. No passwords. |
 | `certs/<connection-id>.pem` | CA certificates you uploaded for TLS connections. |
+| `certs/<connection-id>-client.pem` | Client certificates for mutual TLS connections. |
 
-Passwords for SASL connections are in the OS keychain, not in this directory. See [Security model](/docs/security/).
+Passwords for SASL connections and client private keys are in the OS keychain, not in this directory. See [Security model](/docs/security/).
 
-To move your connections to another machine, copy `config.json`. You will need to enter SASL passwords again, because they stay in the old machine's keychain.
+To move your connections to another machine, copy `config.json`. You will need to enter SASL passwords and client certificates again, because passwords and keys stay in the old machine's keychain.
 
 ## Command line
 

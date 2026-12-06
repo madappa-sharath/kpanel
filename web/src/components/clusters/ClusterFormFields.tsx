@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { Button } from '@ui-sdk/react/button'
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
 import {
@@ -7,13 +8,19 @@ import {
   PasswordInputToggle,
 } from '@ui-sdk/react/password-input'
 import { Radio, RadioGroup } from '@ui-sdk/react/radio'
+import { Textarea } from '@ui-sdk/react/textarea'
 import { AlertCircle, CircleOff, Eye, EyeOff, Info } from 'lucide-react'
 import { OptionSelect } from '#/components/shared/OptionSelect'
-import { focusRing, sdkStandaloneInputClass } from '#/components/sdk/styles'
+import { focusRing, sdkButtonClass, sdkStandaloneInputClass } from '#/components/sdk/styles'
 import { CLUSTER_COLORS, clusterColorStyles } from '#/lib/clusterColors'
 import { cn } from '#/lib/utils'
-import type { ClusterColor } from '#/types/cluster'
-import { AUTH_MECHANISMS, type ClusterFormState, type PatchForm } from './clusterFormState'
+import type { ClusterColor, TLSConfig } from '#/types/cluster'
+import {
+  AUTH_MECHANISMS,
+  clientPairIncomplete,
+  type ClusterFormState,
+  type PatchForm,
+} from './clusterFormState'
 
 export const fieldLabelClass =
   'block text-[11px] font-medium uppercase tracking-wider text-muted-foreground'
@@ -104,37 +111,154 @@ export function ClusterColorField({
   )
 }
 
-/** File picker that reads the chosen CA certificate as PEM text. */
-export function CaCertInput({
+/** PEM text taken from a picked file or pasted in. */
+export function PemInput({
   id,
+  label,
+  accept = '.pem,.crt,.cer',
+  placeholder = '-----BEGIN CERTIFICATE-----',
   hint,
+  value,
   onChange,
 }: {
   id: string
+  label: string
+  accept?: string
+  placeholder?: string
   /** Shown between the label and the picker. */
   hint?: ReactNode
+  value: string
   onChange: (pem: string) => void
 }) {
+  const [paste, setPaste] = useState(false)
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className={fieldLabelClass}>
-        CA certificate <OptionalHint />
-      </label>
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id} className={fieldLabelClass}>
+          {label} <OptionalHint />
+        </label>
+        <Button
+          onClick={() => {
+            setPaste((p) => !p)
+            onChange('')
+          }}
+          aria-label={paste ? `Choose ${label} file` : `Paste ${label} PEM`}
+          className={cn(sdkButtonClass('ghost', 'sm'), 'h-6 px-1.5 text-xs')}
+        >
+          {paste ? 'Choose file' : 'Paste PEM'}
+        </Button>
+      </div>
       {hint}
-      <input
-        id={id}
-        type="file"
-        accept=".pem,.crt,.cer"
-        onChange={(e) => {
-          const file = e.target.files?.[0]
-          if (file) file.text().then(onChange)
-          else onChange('')
-        }}
-        className={cn(
-          sdkStandaloneInputClass,
-          'cursor-pointer py-1.5 text-xs file:mr-2 file:rounded file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs file:font-medium file:text-foreground',
-        )}
+      {paste ? (
+        <Textarea
+          id={id}
+          value={value}
+          onValueChange={onChange}
+          placeholder={placeholder}
+          rows={4}
+          spellCheck={false}
+          className={cn(sdkStandaloneInputClass, 'h-auto resize-y py-2 font-mono text-xs')}
+        />
+      ) : (
+        <input
+          id={id}
+          type="file"
+          accept={accept}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            if (file) file.text().then(onChange)
+            else onChange('')
+          }}
+          className={cn(
+            sdkStandaloneInputClass,
+            'cursor-pointer py-1.5 text-xs file:mr-2 file:rounded file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs file:font-medium file:text-foreground',
+          )}
+        />
+      )}
+    </div>
+  )
+}
+
+/** CA certificate, client certificate and client key for a TLS connection. */
+export function TlsFields({
+  idPrefix,
+  form,
+  patch,
+  stored,
+}: {
+  idPrefix: string
+  form: ClusterFormState
+  patch: PatchForm
+  /** TLS material already saved for the cluster being edited. */
+  stored?: TLSConfig
+}) {
+  const hasStoredPair = !!stored?.clientCertPath
+  const enteringPair = !!form.tlsClientCert || !!form.tlsClientKey
+  const kb = (pem: string) => Math.round((pem.length / 1024) * 10) / 10
+  const onFile = (
+    <p className="text-xs text-muted-foreground">On file — upload a new .pem to replace</p>
+  )
+
+  return (
+    <div className="space-y-3">
+      <PemInput
+        id={`${idPrefix}-ca-cert`}
+        label="CA certificate"
+        value={form.tlsCaCert}
+        onChange={(tlsCaCert) => patch({ tlsCaCert })}
+        hint={stored?.caCertPath && !form.tlsCaCert && onFile}
       />
+      {!stored && form.tlsCaCert && (
+        <p className="text-xs text-emerald-600 dark:text-emerald-400">
+          {kb(form.tlsCaCert)} KB ready to upload
+        </p>
+      )}
+
+      <div className="space-y-3 border-t border-border pt-3">
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-xs text-muted-foreground">
+            Client certificate and key, for brokers that require mutual TLS. Set both or neither.
+            The key is stored in the OS keychain.
+          </p>
+          {hasStoredPair && !enteringPair && (
+            <Button
+              onClick={() => patch({ tlsRemoveClientCert: !form.tlsRemoveClientCert })}
+              className={cn(sdkButtonClass('outline', 'sm'), 'shrink-0')}
+            >
+              {form.tlsRemoveClientCert ? 'Keep client certificate' : 'Remove client certificate'}
+            </Button>
+          )}
+        </div>
+        {hasStoredPair && form.tlsRemoveClientCert && !enteringPair ? (
+          <p className="text-xs text-amber-600 dark:text-amber-400">
+            The client certificate and key will be removed when you save.
+          </p>
+        ) : (
+          <>
+            <PemInput
+              id={`${idPrefix}-client-cert`}
+              label="Client certificate"
+              value={form.tlsClientCert}
+              onChange={(tlsClientCert) => patch({ tlsClientCert, tlsRemoveClientCert: false })}
+              hint={hasStoredPair && !enteringPair && onFile}
+            />
+            <PemInput
+              id={`${idPrefix}-client-key`}
+              label="Client private key"
+              accept=".pem,.key"
+              placeholder="-----BEGIN PRIVATE KEY-----"
+              value={form.tlsClientKey}
+              onChange={(tlsClientKey) => patch({ tlsClientKey, tlsRemoveClientCert: false })}
+              hint={hasStoredPair && !enteringPair && onFile}
+            />
+            {clientPairIncomplete(form) && (
+              <p className="text-xs text-amber-600 dark:text-amber-400">
+                Add both the client certificate and the private key.
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </div>
   )
 }

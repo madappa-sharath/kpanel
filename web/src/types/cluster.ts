@@ -20,6 +20,8 @@ export interface ClusterAuth {
 export interface TLSConfig {
   enabled: boolean
   caCertPath?: string
+  clientCertPath?: string // PEM client certificate for mutual TLS
+  clientKeyRef?: string // keychain key holding the client private key
 }
 
 export interface AWSPlatformConfig {
@@ -94,5 +96,8 @@ export interface AddClusterRequest {
   tls?: {
     enabled: boolean
     caCert?: string // PEM content — only sent when uploading a new cert; omit to keep existing
+    clientCert?: string // PEM; sent together with clientKey; omit both to keep the stored pair
+    clientKey?: string // PEM, unencrypted
+    removeClientCert?: boolean // drop the stored client certificate and key
   }
 }

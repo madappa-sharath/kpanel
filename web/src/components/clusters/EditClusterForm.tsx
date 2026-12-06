@@ -12,15 +12,20 @@ import { pluralize } from '#/lib/utils'
 import type { Cluster, Platform } from '#/types/cluster'
 import {
   AwsAuthFields,
-  CaCertInput,
   ClusterColorField,
   FormError,
   MskEndpointHelp,
   SaslAuthFields,
   TextField,
+  TlsFields,
   fieldLabelClass,
 } from './ClusterFormFields'
-import { formFromCluster, toClusterRequest, type ClusterFormState } from './clusterFormState'
+import {
+  clientPairIncomplete,
+  formFromCluster,
+  toClusterRequest,
+  type ClusterFormState,
+} from './clusterFormState'
 
 const PLATFORM_LABELS: Record<Platform, string> = {
   generic: 'Generic Kafka',
@@ -155,18 +160,7 @@ export function EditClusterForm({ cluster, onSuccess, onCancel }: EditClusterFor
               </Switch>
             </div>
             {form.tlsEnabled && (
-              <CaCertInput
-                id="tls-ca-cert-edit"
-                onChange={(tlsCaCert) => patch({ tlsCaCert })}
-                hint={
-                  cluster.tls?.caCertPath &&
-                  !form.tlsCaCert && (
-                    <p className="text-xs text-muted-foreground">
-                      On file — upload a new .pem to replace
-                    </p>
-                  )
-                }
-              />
+              <TlsFields idPrefix="tls-edit" form={form} patch={patch} stored={cluster.tls} />
             )}
           </div>
         </Panel>
@@ -199,7 +193,7 @@ export function EditClusterForm({ cluster, onSuccess, onCancel }: EditClusterFor
           </Button>
           <Button
             onClick={save}
-            disabled={isBusy || !form.name || !form.brokers}
+            disabled={isBusy || !form.name || !form.brokers || clientPairIncomplete(form)}
             className={sdkButtonClass('primary', 'sm')}
           >
             {isPending ? (

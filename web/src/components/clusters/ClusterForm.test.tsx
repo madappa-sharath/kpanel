@@ -85,4 +85,24 @@ describe('ClusterForm', () => {
       ).toBeTruthy()
     }
   })
+
+  test('offers to remove a stored client certificate in edit mode', async () => {
+    renderWithQuery(
+      <ClusterForm
+        cluster={{
+          ...existingCluster,
+          tls: { enabled: true, clientCertPath: '/x/staging-kafka-client.pem', clientKeyRef: 'k' },
+        }}
+        onSuccess={() => {}}
+        onCancel={() => {}}
+      />,
+    )
+
+    const result = await agent.act({
+      steps: [{ ref: 'Remove client certificate', action: 'press' }],
+    })
+    expect(result.ok, result.error?.message).toBe(true)
+    expect(screen.getByText(/will be removed when you save/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Keep client certificate' })).toBeTruthy()
+  })
 })
