@@ -40,16 +40,21 @@ make dev-web      # web dev server only; proxies /api to :8080
 
 In development, open `http://localhost:3000`. The Bun dev server proxies `/api` to the Go server on `:8080`.
 
-`make dev` and `make dev-server` start a local Kafka broker in Docker and seed it with topics, messages and consumer groups if it is empty. The broker has two listeners:
+`make dev` and `make dev-server` start a local Kafka broker in Docker and seed it with topics, messages and consumer groups if it is empty. The broker has four listeners:
 
 - `localhost:9092`: no authentication
 - `localhost:9094`: SASL, with users `admin` / `admin-secret` and `alice` / `alice-secret`
+- `localhost:9095`: TLS with a required client certificate
+- `localhost:9096`: TLS with a required client certificate, plus SASL with the same users
+
+`make kafka-up` writes a dev CA and a client certificate to `docker/tls/out` on first run. To connect to `:9095` or `:9096`, turn on TLS and set the CA certificate to `ca.pem`, the client certificate to `client.pem` and the client private key to `client.key`. Run `./docker/tls/gen-certs.sh --force` to replace them.
 
 ## Tests
 
 ```bash
 make test                # Go unit tests
 make test-integration    # integration tests against Kafka in testcontainers
+make test-integration-local  # integration tests against the local broker (make kafka-up)
 ```
 
 ## Socket Firewall

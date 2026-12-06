@@ -9,6 +9,7 @@ import (
 	"encoding/pem"
 	"log"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/kpanel/kpanel/internal/testutil"
@@ -21,14 +22,19 @@ import (
 // testBroker is set by TestMain and used by all integration tests.
 var testBroker string
 
-// mtls describes the container's SSL listener, which requires a client
-// certificate signed by ClientCA. It is nil when TEST_KAFKA_BROKER is set.
+// mtls describes an SSL listener that requires a client certificate signed
+// by ClientCA. It is nil when TEST_KAFKA_BROKER is set without
+// TEST_KAFKA_MTLS_BROKER.
 var mtls *mtlsListener
 
 type mtlsListener struct {
 	Broker   string
 	ServerCA []byte // PEM of the CA that signed the broker certificate
 	ClientCA *testutil.CA
+	// SASLBroker is a SASL_SSL listener that also requires a client
+	// certificate, with SASL user admin/admin-secret. Only the compose
+	// broker has one.
+	SASLBroker string
 }
 
 // Paths and password for the SSL truststore that holds the client CA. The
@@ -47,8 +53,13 @@ func TestMain(m *testing.M) {
 
 	// TEST_KAFKA_BROKER=localhost:9092 → skip container, use local compose.
 	// Unset (CI) → spin up confluentinc/confluent-local via testcontainers.
+	// TEST_KAFKA_MTLS_BROKER and TEST_KAFKA_TLS_DIR point at the compose
+	// broker's SSL listener and the dev CA from make dev-certs.
 	if b := os.Getenv("TEST_KAFKA_BROKER"); b != "" {
 		testBroker = b
+		if tb := os.Getenv("TEST_KAFKA_MTLS_BROKER"); tb != "" {
+			mtls = composeMTLS(tb, os.Getenv("TEST_KAFKA_TLS_DIR"))
+		}
 		os.Exit(m.Run())
 	}
 
@@ -107,6 +118,25 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	c.Terminate(ctx) //nolint:errcheck
 	os.Exit(code)
+}
+
+// composeMTLS describes the compose broker's SSL listeners. One dev CA in
+// dir signs both the broker and client certificates.
+func composeMTLS(broker, dir string) *mtlsListener {
+	read := func(name string) []byte {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			log.Fatalf("read dev TLS file (run make dev-certs): %v", err)
+		}
+		return b
+	}
+	ca := read("ca.pem")
+	return &mtlsListener{
+		Broker:     broker,
+		ServerCA:   ca,
+		ClientCA:   testutil.LoadCA(ca, read("ca.key")),
+		SASLBroker: os.Getenv("TEST_KAFKA_MTLS_SASL_BROKER"),
+	}
 }
 
 // serverCAFromKeystore reads the CA that signed the broker certificate from

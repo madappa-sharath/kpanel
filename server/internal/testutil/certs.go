@@ -3,6 +3,7 @@
 package testutil
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -18,7 +19,7 @@ import (
 type CA struct {
 	Cert    *x509.Certificate
 	CertPEM []byte
-	key     *ecdsa.PrivateKey
+	key     crypto.Signer
 }
 
 // KeyPair is a PEM certificate and its PEM (PKCS#8) private key.
@@ -48,6 +49,28 @@ func NewCA(name string) *CA {
 		panic(fmt.Sprintf("parse CA cert: %v", err))
 	}
 	return &CA{Cert: cert, CertPEM: pemBlock("CERTIFICATE", der), key: key}
+}
+
+// LoadCA reads a CA from its PEM certificate and PEM (PKCS#8) private key.
+func LoadCA(certPEM, keyPEM []byte) *CA {
+	certBlock, _ := pem.Decode(certPEM)
+	keyBlock, _ := pem.Decode(keyPEM)
+	if certBlock == nil || keyBlock == nil {
+		panic("load CA: no PEM block")
+	}
+	cert, err := x509.ParseCertificate(certBlock.Bytes)
+	if err != nil {
+		panic(fmt.Sprintf("parse CA cert: %v", err))
+	}
+	key, err := x509.ParsePKCS8PrivateKey(keyBlock.Bytes)
+	if err != nil {
+		panic(fmt.Sprintf("parse CA key: %v", err))
+	}
+	signer, ok := key.(crypto.Signer)
+	if !ok {
+		panic("load CA: key cannot sign")
+	}
+	return &CA{Cert: cert, CertPEM: certPEM, key: signer}
 }
 
 // ClientCert issues a client-auth certificate signed by the CA.

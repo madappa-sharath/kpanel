@@ -27,14 +27,23 @@ func requireMTLS(t *testing.T) {
 // and returns its status check.
 func mtlsStatus(t *testing.T, tls map[string]any) connStatusResp {
 	t.Helper()
+	return tlsStatus(t, mtls.Broker, tls, nil)
+}
+
+func tlsStatus(t *testing.T, broker string, tls, auth map[string]any) connStatusResp {
+	t.Helper()
 	h, _ := testServer(t)
 	tls["enabled"] = true
-	w := do(t, h, http.MethodPost, "/api/connections/", map[string]any{
+	body := map[string]any{
 		"id":      "mtls",
 		"name":    "mtls",
-		"brokers": []string{mtls.Broker},
+		"brokers": []string{broker},
 		"tls":     tls,
-	})
+	}
+	if auth != nil {
+		body["auth"] = auth
+	}
+	w := do(t, h, http.MethodPost, "/api/connections/", body)
 	if w.Code != http.StatusCreated {
 		t.Fatalf("add: got %d (body: %s)", w.Code, w.Body.String())
 	}
@@ -94,5 +103,28 @@ func TestMTLS_ReportsUnknownServerCA(t *testing.T) {
 	})
 	if resp.Connected || !strings.Contains(resp.Error, "signed by unknown authority") {
 		t.Fatalf("status: got %+v", resp)
+	}
+}
+
+func TestMTLS_ConnectsWithSASLAndClientCert(t *testing.T) {
+	requireMTLS(t)
+	if mtls.SASLBroker == "" {
+		t.Skip("SASL_SSL listener only runs in the compose broker")
+	}
+	pair := mtls.ClientCA.ClientCert(mtlsClientCN)
+	auth := map[string]any{"mechanism": "sasl_plain", "username": "admin", "password": "admin-secret"}
+
+	resp := tlsStatus(t, mtls.SASLBroker, map[string]any{
+		"caCert":     string(mtls.ServerCA),
+		"clientCert": string(pair.CertPEM),
+		"clientKey":  string(pair.KeyPEM),
+	}, auth)
+	if !resp.Connected || resp.BrokerCount != 1 {
+		t.Fatalf("with client cert: got %+v, want connected to 1 broker", resp)
+	}
+
+	resp = tlsStatus(t, mtls.SASLBroker, map[string]any{"caCert": string(mtls.ServerCA)}, auth)
+	if resp.Connected || !strings.Contains(resp.Error, "broker requested a client certificate") {
+		t.Fatalf("without client cert: got %+v", resp)
 	}
 }

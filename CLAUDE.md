@@ -316,7 +316,7 @@ make setup        # first-time: go mod tidy + sfw bun install
 make dev          # Kafka + seed data, Go server (:8080) + Bun dev server (:3000)
 make dev-server   # Kafka + seed data + Go API only; does not start Bun
 make dev-web      # Bun dev server only; proxies /api to Go
-make kafka-up     # one local broker: PLAINTEXT :9092, SASL_PLAINTEXT :9094
+make kafka-up     # one local broker: PLAINTEXT :9092, SASL_PLAINTEXT :9094, SSL+mTLS :9095, SASL_SSL+mTLS :9096
 make kafka-seed   # seed topics, messages, and consumer group offsets
 make kafka-acls   # seed dev ACLs for alice/bob (run by kafka-up)
 make kafka-acls-verify # check the seeded ACLs are enforced on :9094

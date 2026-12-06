@@ -217,9 +217,9 @@ Socket Firewall Free officially supports npm, yarn, pnpm, pip, uv, and cargo; kp
 
 In development, open `http://localhost:3000`. The Bun dev server proxies `/api` to the Go server at `:8080`.
 
-`make dev-server` automatically starts the local Docker Kafka broker and seeds it if empty. The same broker exposes unauthenticated Kafka on `localhost:9092` and SASL Kafka on `localhost:9094` with `admin/admin-secret`, `alice/alice-secret` or `bob/bob-secret`.
+`make dev-server` automatically starts the local Docker Kafka broker and seeds it if empty. The same broker exposes unauthenticated Kafka on `localhost:9092` and SASL Kafka on `localhost:9094` with `admin/admin-secret`, `alice/alice-secret` or `bob/bob-secret`. `localhost:9095` requires a TLS client certificate, and `localhost:9096` requires a client certificate and SASL. `make kafka-up` writes the dev CA (`ca.pem`), client certificate (`client.pem`) and key (`client.key`) to `docker/tls/out`.
 
-The broker enforces ACLs and denies anything no ACL allows. Clients on `localhost:9092` and `admin` are super users; both ports listen on loopback only. `make kafka-up` seeds ACLs for alice and bob:
+The broker enforces ACLs and denies anything no ACL allows. Clients on `localhost:9092`, `admin` and the dev client certificate (CN `kpanel-dev`) are super users; all ports listen on loopback only. `make kafka-up` seeds ACLs for alice and bob:
 
 | User | Allowed | Denied |
 |---|---|---|

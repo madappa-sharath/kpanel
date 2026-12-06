@@ -6,14 +6,16 @@ services:
     ports:
       - "127.0.0.1:9092:9092"
       - "127.0.0.1:9094:9094"
+      - "127.0.0.1:9095:9095"
+      - "127.0.0.1:9096:9096"
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,SASL_PLAINTEXT://0.0.0.0:9094,CONTROLLER://localhost:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,SASL_PLAINTEXT://localhost:9094
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,SASL_PLAINTEXT://0.0.0.0:9094,SSL://0.0.0.0:9095,SASL_SSL://0.0.0.0:9096,CONTROLLER://localhost:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,SASL_PLAINTEXT://localhost:9094,SSL://localhost:9095,SASL_SSL://localhost:9096
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,SASL_PLAINTEXT:SASL_PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,SASL_PLAINTEXT:SASL_PLAINTEXT,SSL:SSL,SASL_SSL:SASL_SSL,CONTROLLER:PLAINTEXT
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
@@ -24,12 +26,29 @@ services:
       KAFKA_SASL_MECHANISM_INTER_BROKER_PROTOCOL: PLAIN
       # PLAINTEXT and CONTROLLER clients authenticate as ANONYMOUS.
       KAFKA_AUTHORIZER_CLASS_NAME: org.apache.kafka.metadata.authorizer.StandardAuthorizer
-      KAFKA_SUPER_USERS: User:ANONYMOUS;User:admin
+      # The SSL listener maps a client certificate to its CN, so the dev
+      # client certificate (CN=kpanel-dev) is a super user.
+      KAFKA_SUPER_USERS: User:ANONYMOUS;User:admin;User:kpanel-dev
       KAFKA_ALLOW_EVERYONE_IF_NO_ACL_FOUND: "false"
+      # SSL (:9095) and SASL_SSL (:9096) require a client certificate signed
+      # by the dev CA. make dev-certs writes the files to docker/tls/out.
+      # The image reads these names from /etc/kafka/secrets.
+      KAFKA_SSL_KEYSTORE_FILENAME: broker.keystore.p12
+      KAFKA_SSL_KEYSTORE_CREDENTIALS: store-password
+      KAFKA_SSL_KEY_CREDENTIALS: store-password
+      KAFKA_SSL_KEYSTORE_TYPE: PKCS12
+      KAFKA_SSL_TRUSTSTORE_FILENAME: truststore.p12
+      KAFKA_SSL_TRUSTSTORE_CREDENTIALS: store-password
+      KAFKA_SSL_TRUSTSTORE_TYPE: PKCS12
+      KAFKA_SSL_CLIENT_AUTH: required
+      # SASL_SSL listeners ignore ssl.client.auth unless it has the listener prefix.
+      KAFKA_LISTENER_NAME_SASL__SSL_SSL_CLIENT_AUTH: required
+      KAFKA_SSL_PRINCIPAL_MAPPING_RULES: RULE:^CN=([^,]+)$$/$$1/,DEFAULT
       KAFKA_OPTS: -Djava.security.auth.login.config=/etc/kafka/kafka_server_jaas.conf
     volumes:
       - ./docker/sasl/kafka_server_jaas.conf:/etc/kafka/kafka_server_jaas.conf:ro
       - ./docker/sasl/client.properties:/etc/kafka/client.properties:ro
+      - ./docker/tls/out:/etc/kafka/secrets:ro
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
       interval: 5s
