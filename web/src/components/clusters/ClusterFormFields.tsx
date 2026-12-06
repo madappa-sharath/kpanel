@@ -188,6 +188,11 @@ export function PemInput({
           )}
         />
       )}
+      {value && (
+        <p className="text-xs text-emerald-600 dark:text-emerald-400">
+          {Math.round((value.length / 1024) * 10) / 10} KB ready to upload
+        </p>
+      )}
     </div>
   )
 }
@@ -207,7 +212,6 @@ export function TlsFields({
 }) {
   const hasStoredPair = !!stored?.clientCertPath
   const enteringPair = !!form.tlsClientCert || !!form.tlsClientKey
-  const kb = (pem: string) => Math.round((pem.length / 1024) * 10) / 10
   const onFile = (
     <p className="text-xs text-muted-foreground">On file — upload a new .pem to replace</p>
   )
@@ -221,11 +225,6 @@ export function TlsFields({
         onChange={(tlsCaCert) => patch({ tlsCaCert })}
         hint={stored?.caCertPath && !form.tlsCaCert && onFile}
       />
-      {!stored && form.tlsCaCert && (
-        <p className="text-xs text-emerald-600 dark:text-emerald-400">
-          {kb(form.tlsCaCert)} KB ready to upload
-        </p>
-      )}
 
       <div className="space-y-3 border-t border-border pt-3">
         <div className="flex items-start justify-between gap-3">
