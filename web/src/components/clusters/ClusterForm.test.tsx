@@ -105,4 +105,26 @@ describe('ClusterForm', () => {
     expect(screen.getByText(/will be removed when you save/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Keep client certificate' })).toBeTruthy()
   })
+
+  test('redacts a pasted client private key from agent snapshots', async () => {
+    renderWithQuery(
+      <ClusterForm
+        cluster={{ ...existingCluster, tls: { enabled: true } }}
+        onSuccess={() => {}}
+        onCancel={() => {}}
+      />,
+    )
+    const key = '-----BEGIN PRIVATE KEY-----\nc2VjcmV0LWtleS1ieXRlcw==\n-----END PRIVATE KEY-----'
+
+    const result = await agent.act({
+      steps: [
+        { ref: 'Paste Client private key PEM', action: 'press' },
+        { ref: 'Client private key', action: 'setValue', args: [key] },
+      ],
+    })
+    expect(result.ok, result.error?.message).toBe(true)
+    const snapshot = JSON.stringify(agent.snapshot())
+    expect(snapshot).not.toContain('c2VjcmV0LWtleS1ieXRlcw')
+    expect(snapshot).toContain('[redacted]')
+  })
 })

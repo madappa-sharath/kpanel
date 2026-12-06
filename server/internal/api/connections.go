@@ -2,15 +2,10 @@ package api
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
 	"time"
 
 	awssession "github.com/kpanel/kpanel/internal/aws"
@@ -125,12 +120,15 @@ func (h *Handlers) AddConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.ID == "" {
 		req.ID = slugify(req.Name)
+	} else if req.ID != slugify(req.ID) {
+		writeError(w, http.StatusBadRequest, "id must use lowercase letters, digits and single hyphens")
+		return
 	}
 	if _, exists := h.store.Get(req.ID); exists {
 		writeError(w, http.StatusConflict, "connection id already exists")
 		return
 	}
-	if err := validateClientKeyPair(req.TLS); err != nil {
+	if err := prepareTLSRequest(&req.TLS); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -158,12 +156,13 @@ func (h *Handlers) AddConnection(w http.ResponseWriter, r *http.Request) {
 		Brokers:  req.Brokers,
 	}
 
-	tlsCfg, err := h.applyTLS(cluster.ID, req.TLS, nil)
+	tlsChange, err := h.stageTLS(cluster.ID, req.TLS, nil)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	cluster.TLS = tlsCfg
+	defer tlsChange.finish()
+	cluster.TLS = tlsChange.cfg
 
 	// AWS clusters always use IAM auth.
 	if platform == "aws" {
@@ -207,6 +206,7 @@ func (h *Handlers) AddConnection(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	tlsChange.commit()
 	writeJSON(w, http.StatusCreated, withCredentialUsername(cluster))
 }
 
@@ -233,7 +233,7 @@ func (h *Handlers) UpdateConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := validateClientKeyPair(req.TLS); err != nil {
+	if err := prepareTLSRequest(&req.TLS); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -246,12 +246,13 @@ func (h *Handlers) UpdateConnection(w http.ResponseWriter, r *http.Request) {
 		Brokers:  req.Brokers,
 	}
 
-	tlsCfg, err := h.applyTLS(cluster.ID, req.TLS, existing.TLS)
+	tlsChange, err := h.stageTLS(cluster.ID, req.TLS, existing.TLS)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	cluster.TLS = tlsCfg
+	defer tlsChange.finish()
+	cluster.TLS = tlsChange.cfg
 
 	// AWS clusters always use IAM auth.
 	if existing.Platform == "aws" {
@@ -321,11 +322,12 @@ func (h *Handlers) UpdateConnection(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	h.pool.evict(existing.ID)
 	if err := h.store.Add(cluster); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	tlsChange.commit()
+	h.pool.evict(existing.ID)
 	writeJSON(w, http.StatusOK, withCredentialUsername(cluster))
 }
 
@@ -337,19 +339,6 @@ func (h *Handlers) DeleteConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Remove keychain entry if present.
-	if cluster.Auth != nil && cluster.Auth.CredentialRef != "" {
-		if err := credentials.Delete(cluster.Auth.CredentialRef); err != nil {
-			log.Printf("warn: delete keyring entry %q: %v", cluster.Auth.CredentialRef, err)
-		}
-	}
-
-	// Remove managed TLS files and the client key.
-	if cluster.TLS != nil {
-		removeFile(cluster.TLS.CACertPath)
-		removeClientKeyPair(cluster.TLS)
-	}
-
 	if err := h.store.Remove(cluster.ID); err != nil {
 		if errors.Is(err, config.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "connection not found")
@@ -359,6 +348,17 @@ func (h *Handlers) DeleteConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.pool.evict(cluster.ID)
+
+	// The connection is gone; remove its keychain entries and TLS files.
+	if cluster.Auth != nil && cluster.Auth.CredentialRef != "" {
+		if err := credentials.Delete(cluster.Auth.CredentialRef); err != nil {
+			log.Printf("warn: delete keyring entry %q: %v", cluster.Auth.CredentialRef, err)
+		}
+	}
+	if cluster.TLS != nil {
+		removeFile(cluster.TLS.CACertPath)
+		removeClientKeyPair(cluster.TLS)
+	}
 	h.lagStore.discardConnection(cluster.ID, time.Now())
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -411,101 +411,6 @@ func (h *Handlers) ConnectionStatus(w http.ResponseWriter, r *http.Request) {
 		ControllerID: meta.Controller,
 		Identity:     identity,
 	})
-}
-
-// validateClientKeyPair checks that a client certificate and key are given
-// together and form a valid pair.
-func validateClientKeyPair(req tlsRequest) error {
-	if !req.Enabled {
-		return nil
-	}
-	if (req.ClientCert == "") != (req.ClientKey == "") {
-		return errors.New("client certificate and private key must be set together")
-	}
-	if req.ClientCert == "" {
-		return nil
-	}
-	if strings.Contains(req.ClientKey, "ENCRYPTED") {
-		return errors.New("encrypted private keys are not supported; provide an unencrypted PEM key")
-	}
-	if _, err := tls.X509KeyPair([]byte(req.ClientCert), []byte(req.ClientKey)); err != nil {
-		return fmt.Errorf("invalid client certificate or private key: %w", err)
-	}
-	return nil
-}
-
-func clientKeyRef(id string) string { return id + "/tls-client-key" }
-
-// applyTLS stores the TLS material from req and returns the cluster's TLS
-// config. Blank PEM fields keep what existing already has. Disabling TLS
-// removes stored files and the client key.
-func (h *Handlers) applyTLS(id string, req tlsRequest, existing *config.TLSConfig) (*config.TLSConfig, error) {
-	if existing == nil {
-		existing = &config.TLSConfig{}
-	}
-	if !req.Enabled {
-		removeFile(existing.CACertPath)
-		removeClientKeyPair(existing)
-		return nil, nil
-	}
-
-	caPath, err := h.writeCertFile(id+".pem", req.CACert, existing.CACertPath)
-	if err != nil {
-		return nil, fmt.Errorf("store CA cert: %w", err)
-	}
-	out := &config.TLSConfig{Enabled: true, CACertPath: caPath}
-
-	switch {
-	case req.ClientCert != "":
-		certPath, err := h.writeCertFile(id+"-client.pem", req.ClientCert, "")
-		if err != nil {
-			return nil, fmt.Errorf("store client cert: %w", err)
-		}
-		ref := clientKeyRef(id)
-		if err := credentials.SetSecret(ref, req.ClientKey); err != nil {
-			return nil, fmt.Errorf("store client key: %w", err)
-		}
-		out.ClientCertPath, out.ClientKeyRef = certPath, ref
-	case req.RemoveClientCert:
-		removeClientKeyPair(existing)
-	default:
-		out.ClientCertPath, out.ClientKeyRef = existing.ClientCertPath, existing.ClientKeyRef
-	}
-	return out, nil
-}
-
-func removeClientKeyPair(t *config.TLSConfig) {
-	removeFile(t.ClientCertPath)
-	if t.ClientKeyRef != "" {
-		if err := credentials.DeleteSecret(t.ClientKeyRef); err != nil {
-			log.Printf("warn: delete keyring entry %q: %v", t.ClientKeyRef, err)
-		}
-	}
-}
-
-func removeFile(path string) {
-	if path == "" {
-		return
-	}
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		log.Printf("warn: remove %q: %v", path, err)
-	}
-}
-
-// writeCertFile saves PEM content to certsDir/<name> and returns the path.
-// If pemContent is empty, existingPath is returned unchanged.
-func (h *Handlers) writeCertFile(name, pemContent, existingPath string) (string, error) {
-	if pemContent == "" {
-		return existingPath, nil // nothing new — keep whatever was there
-	}
-	if err := os.MkdirAll(h.certsDir, 0700); err != nil {
-		return "", err
-	}
-	dest := filepath.Join(h.certsDir, name)
-	if err := os.WriteFile(dest, []byte(pemContent), 0600); err != nil {
-		return "", err
-	}
-	return dest, nil
 }
 
 // ConnectionSession godoc

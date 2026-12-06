@@ -33,7 +33,7 @@ kpanel creates the directory on first start.
 |---|---|
 | `config.json` | Your connections: name, ID, platform, color, brokers, auth mechanism, TLS setting, and AWS profile, region and cluster name for MSK. No passwords. |
 | `certs/<connection-id>.pem` | CA certificates you uploaded for TLS connections. |
-| `certs/<connection-id>-client.pem` | Client certificates for mutual TLS connections. |
+| `certs/<connection-id>.client.<n>.pem` | Client certificates for mutual TLS connections. |
 
 Passwords for SASL connections and client private keys are in the OS keychain, not in this directory. See [Security model](/docs/security/).
 

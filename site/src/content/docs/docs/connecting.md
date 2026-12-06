@@ -47,7 +47,7 @@ For each certificate or key, pick a file or click **Paste PEM** and paste the te
 
 For brokers that require a client certificate, such as MSK with TLS client authentication, Aiven, or a listener with `ssl.client.auth=required`, add a **Client certificate** and a **Client private key** in PEM format. Set both or neither. kpanel checks that the key matches the certificate before it saves the connection.
 
-kpanel saves the certificate as `~/.kpanel/certs/<connection-id>-client.pem` and stores the private key in the OS keychain. When you edit a connection, leave both fields blank to keep the stored pair, or click **Remove client certificate** to drop it. Turning TLS off or deleting the connection also removes the pair.
+kpanel saves the certificate in `~/.kpanel/certs/` and stores the private key in the OS keychain. If a certificate file also contains a private key, kpanel saves only the certificate. When you edit a connection, leave both fields blank to keep the stored pair, or click **Remove client certificate** to drop it. Turning TLS off or deleting the connection also removes the pair.
 
 The private key must be unencrypted (PEM, PKCS#1, PKCS#8 or EC). Encrypted keys and JKS or PKCS#12 keystores are not supported. A client certificate works with any auth mechanism, including SASL over TLS.
 

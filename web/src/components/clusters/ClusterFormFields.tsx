@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Button } from '@ui-sdk/react/button'
 import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field'
 import { Input } from '@ui-sdk/react/input'
@@ -120,6 +120,7 @@ export function PemInput({
   hint,
   value,
   onChange,
+  secret = false,
 }: {
   id: string
   label: string
@@ -129,16 +130,22 @@ export function PemInput({
   hint?: ReactNode
   value: string
   onChange: (pem: string) => void
+  /** Redacts the value from agent snapshots. */
+  secret?: boolean
 }) {
   const [paste, setPaste] = useState(false)
+  // Each file pick or mode switch takes a new token; a read that finishes
+  // after a newer one started is dropped.
+  const readToken = useRef(0)
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1.5" data-agent-secret={secret || undefined}>
       <div className="flex items-center justify-between gap-2">
         <label htmlFor={id} className={fieldLabelClass}>
           {label} <OptionalHint />
         </label>
         <Button
           onClick={() => {
+            readToken.current++
             setPaste((p) => !p)
             onChange('')
           }}
@@ -165,9 +172,15 @@ export function PemInput({
           type="file"
           accept={accept}
           onChange={(e) => {
+            const token = ++readToken.current
             const file = e.target.files?.[0]
-            if (file) file.text().then(onChange)
-            else onChange('')
+            if (!file) {
+              onChange('')
+              return
+            }
+            file.text().then((pem) => {
+              if (token === readToken.current) onChange(pem)
+            })
           }}
           className={cn(
             sdkStandaloneInputClass,
@@ -247,6 +260,7 @@ export function TlsFields({
               label="Client private key"
               accept=".pem,.key"
               placeholder="-----BEGIN PRIVATE KEY-----"
+              secret
               value={form.tlsClientKey}
               onChange={(tlsClientKey) => patch({ tlsClientKey, tlsRemoveClientCert: false })}
               hint={hasStoredPair && !enteringPair && onFile}
