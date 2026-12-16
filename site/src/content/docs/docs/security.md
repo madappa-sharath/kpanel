@@ -10,7 +10,7 @@ kpanel is a program you run on your own machine. There is no kpanel service, acc
 
 The kpanel binary starts an HTTP server and opens the UI in your browser. The UI talks only to that server. The server talks to your Kafka brokers and, for MSK, to AWS.
 
-The server listens on port 8080 (or `KPANEL_PORT`) on all network interfaces, and it has no login of its own. Anyone who can reach that port on your machine can use kpanel with your saved connections. On a shared network, block the port with your firewall.
+The server listens on `127.0.0.1` port 8080 (or `KPANEL_HOST` and `KPANEL_PORT`), and it has no login of its own. Anyone who can reach that address can use kpanel with your saved connections. If you set `KPANEL_HOST=0.0.0.0`, other hosts on your network can reach it. In the [container image](/docs/docker/), publish the port on loopback with `-p 127.0.0.1:8080:8080`.
 
 ## Network connections
 

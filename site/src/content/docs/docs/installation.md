@@ -61,6 +61,17 @@ Invoke-WebRequest -Uri https://github.com/madappa-sharath/kpanel/releases/latest
 Expand-Archive kpanel.zip -DestinationPath .; .\kpanel.exe
 ```
 
+## Docker
+
+```bash
+mkdir -p ~/.kpanel
+docker run --rm -p 127.0.0.1:8080:8080 --user "$(id -u):$(id -g)" \
+  -v ~/.kpanel:/config -v ~/.aws:/home/nonroot/.aws -e AWS_PROFILE -e AWS_REGION \
+  ghcr.io/madappa-sharath/kpanel:latest
+```
+
+See [Docker](/docs/docker/) for AWS credentials, image verification and the limits in the container.
+
 ## Run it
 
 ```bash
