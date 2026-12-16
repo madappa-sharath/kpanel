@@ -38,7 +38,7 @@ No. Message keys and values are shown as text, JSON is pretty-printed, and other
 
 ## Does it support mutual TLS (client certificates)?
 
-No. TLS with a custom CA certificate is supported. Client certificates are not.
+Yes. Add a PEM client certificate and private key to a TLS connection. The key is stored in the OS keychain. See [Client certificates](/docs/connecting/#client-certificates-mutual-tls).
 
 ## Does it send data anywhere?
 

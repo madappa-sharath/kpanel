@@ -11,19 +11,20 @@ BUN_INSTALL_FROZEN_CMD = $(SFW) bun install --frozen-lockfile
 EMBED_DIR = server/cmd/kpanel/public
 CLEAR_EMBED = mkdir -p $(EMBED_DIR) && find $(EMBED_DIR) -mindepth 1 ! -name .gitkeep -delete
 
-.PHONY: site-setup site-dev site-build dev dev-api dev-server dev-simulate-v01 dev-web setup build build-web build-server build-linux build-darwin clean kafka-dev kafka-up kafka-down kafka-logs kafka-seed kafka-seed-if-empty kafka-seed-reset kafka-produce kafka-consume kafka-consume-all kafka-members kafka-seed-binary kafka-seed-sasl kafka-sasl-users kafka-acls kafka-acls-verify dev-full test test-integration create-dev-msk destroy-dev-msk kafka-sasl-up kafka-sasl-down kafka-sasl-logs screenshots
+.PHONY: site-setup site-dev site-build dev dev-api dev-server dev-simulate-v01 dev-web setup build build-web build-server build-linux build-darwin clean kafka-dev kafka-up kafka-down kafka-logs kafka-seed kafka-seed-if-empty kafka-seed-reset kafka-produce kafka-consume kafka-consume-all kafka-members kafka-seed-binary kafka-seed-sasl kafka-sasl-users kafka-acls kafka-acls-verify dev-full test test-integration create-dev-msk destroy-dev-msk kafka-sasl-up kafka-sasl-down kafka-sasl-logs dev-certs screenshots
 
 test:
 	cd server && go test ./...
 
 # Runs integration tests against a real Kafka.
-# Local:  make kafka-up && make test-integration   (uses compose broker)
+# Local:  make kafka-up && make test-integration-local   (uses compose broker)
 # CI:     make test-integration                    (spins up testcontainers)
 test-integration:
 	cd server && go test -tags integration -timeout 120s ./internal/api/...
 
 test-integration-local:
-	cd server && TEST_KAFKA_BROKER=localhost:9092 go test -tags integration -timeout 30s ./internal/api/...
+	cd server && TEST_KAFKA_BROKER=localhost:9092 TEST_KAFKA_MTLS_BROKER=localhost:9095 \
+		TEST_KAFKA_MTLS_SASL_BROKER=localhost:9096 TEST_KAFKA_TLS_DIR=$(CURDIR)/docker/tls/out go test -tags integration -timeout 30s ./internal/api/...
 
 setup:
 	cd server && go mod tidy
@@ -89,13 +90,21 @@ clean:
 
 kafka-dev: kafka-up kafka-seed-if-empty
 
-kafka-up:
+# Dev CA, broker and client certificates for the SSL and SASL_SSL listeners.
+# Kept between runs; ./docker/tls/gen-certs.sh --force replaces them.
+dev-certs:
+	./docker/tls/gen-certs.sh
+
+kafka-up: dev-certs
 	docker compose up -d --wait
 	$(MAKE) kafka-sasl-users
 	$(MAKE) kafka-acls
 	@echo "Kafka ready:"
 	@echo "  PLAINTEXT      localhost:9092"
 	@echo "  SASL_PLAINTEXT localhost:9094"
+	@echo "  SSL (mTLS)     localhost:9095"
+	@echo "  SASL_SSL+mTLS  localhost:9096"
+	@echo "  client cert, key and CA in docker/tls/out"
 
 kafka-down:
 	docker compose down

@@ -22,6 +22,11 @@ export interface ClusterFormState {
   tlsEnabled: boolean
   /** PEM content of a newly chosen CA file. Empty keeps the cert already on file. */
   tlsCaCert: string
+  /** PEM client certificate and key for mutual TLS. Both empty keeps the stored pair. */
+  tlsClientCert: string
+  tlsClientKey: string
+  /** Drops the stored client certificate and key on save. */
+  tlsRemoveClientCert: boolean
 }
 
 export type PatchForm = (patch: Partial<ClusterFormState>) => void
@@ -64,6 +69,9 @@ export const EMPTY_FORM: ClusterFormState = {
   awsClusterName: '',
   tlsEnabled: false,
   tlsCaCert: '',
+  tlsClientCert: '',
+  tlsClientKey: '',
+  tlsRemoveClientCert: false,
 }
 
 /** Form values for editing `cluster`. Secrets and the CA cert are never pre-filled. */
@@ -82,6 +90,11 @@ export function formFromCluster(cluster: Cluster): ClusterFormState {
     awsClusterName: aws?.clusterName ?? '',
     tlsEnabled: cluster.tls?.enabled ?? false,
   }
+}
+
+/** True when only one of the client certificate and key is filled in. */
+export function clientPairIncomplete(form: ClusterFormState): boolean {
+  return form.tlsEnabled && !form.tlsClientCert !== !form.tlsClientKey
 }
 
 /** Builds the API request. AWS clusters always use IAM auth; blank optional fields are omitted. */
@@ -104,7 +117,13 @@ export function toClusterRequest(form: ClusterFormState): AddClusterRequest {
       awsClusterName: isAWS ? form.awsClusterName || undefined : undefined,
     },
     tls: form.tlsEnabled
-      ? { enabled: true, caCert: form.tlsCaCert || undefined }
+      ? {
+          enabled: true,
+          caCert: form.tlsCaCert || undefined,
+          clientCert: form.tlsClientCert || undefined,
+          clientKey: form.tlsClientKey || undefined,
+          removeClientCert: form.tlsRemoveClientCert || undefined,
+        }
       : { enabled: false },
   }
 }

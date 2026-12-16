@@ -32,6 +32,10 @@ type ClusterAuth struct {
 type TLSConfig struct {
 	Enabled    bool   `json:"enabled"`
 	CACertPath string `json:"caCertPath,omitempty"`
+	// ClientCertPath is the PEM client certificate presented for mutual TLS.
+	ClientCertPath string `json:"clientCertPath,omitempty"`
+	// ClientKeyRef is the keychain key holding the PEM private key for ClientCertPath.
+	ClientKeyRef string `json:"clientKeyRef,omitempty"`
 }
 
 // AWSPlatformConfig is the typed representation of PlatformConfig["aws"].

@@ -26,7 +26,8 @@ It sends no telemetry or analytics.
 
 - **SASL usernames and passwords** are stored in the OS keychain under the service name `kpanel`: macOS Keychain, the Secret Service on Linux, or Windows Credential Manager. `config.json` holds only a reference to the keychain entry. Deleting a connection deletes its keychain entry.
 - **AWS credentials** are never stored by kpanel. It reads them from the standard AWS SDK chain (SSO, profiles, environment variables, instance profile) each time it needs them. You sign in as yourself, so kpanel can do only what your IAM identity is allowed to do.
-- **CA certificates** you upload are saved in `~/.kpanel/certs/` with file mode `0600`.
+- **Client private keys** for mutual TLS are stored in the same OS keychain, never on disk. Deleting a connection, turning its TLS off, or removing its client certificate deletes the key.
+- **CA and client certificates** you upload are saved in `~/.kpanel/certs/` with file mode `0600`.
 
 ## Changes to your clusters
 

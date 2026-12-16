@@ -6,8 +6,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"os"
-	"path/filepath"
 	"time"
 
 	awssession "github.com/kpanel/kpanel/internal/aws"
@@ -30,10 +28,18 @@ type addConnectionRequest struct {
 		AWSRegion      string `json:"awsRegion,omitempty"`
 		AWSClusterName string `json:"awsClusterName,omitempty"`
 	} `json:"auth,omitempty"`
-	TLS struct {
-		Enabled bool   `json:"enabled"`
-		CACert  string `json:"caCert,omitempty"` // PEM content; server writes to disk
-	} `json:"tls,omitempty"`
+	TLS tlsRequest `json:"tls,omitempty"`
+}
+
+// tlsRequest carries PEM content; the server writes certificates to disk and
+// the client private key to the keychain.
+type tlsRequest struct {
+	Enabled    bool   `json:"enabled"`
+	CACert     string `json:"caCert,omitempty"`
+	ClientCert string `json:"clientCert,omitempty"`
+	ClientKey  string `json:"clientKey,omitempty"`
+	// RemoveClientCert drops a stored client certificate and key on update.
+	RemoveClientCert bool `json:"removeClientCert,omitempty"`
 }
 
 var validClusterColors = map[string]bool{
@@ -114,9 +120,16 @@ func (h *Handlers) AddConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.ID == "" {
 		req.ID = slugify(req.Name)
+	} else if req.ID != slugify(req.ID) {
+		writeError(w, http.StatusBadRequest, "id must use lowercase letters, digits and single hyphens")
+		return
 	}
 	if _, exists := h.store.Get(req.ID); exists {
 		writeError(w, http.StatusConflict, "connection id already exists")
+		return
+	}
+	if err := prepareTLSRequest(&req.TLS); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -143,14 +156,13 @@ func (h *Handlers) AddConnection(w http.ResponseWriter, r *http.Request) {
 		Brokers:  req.Brokers,
 	}
 
-	if req.TLS.Enabled {
-		certPath, err := h.writeCACert(cluster.ID, req.TLS.CACert, "")
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "store CA cert: "+err.Error())
-			return
-		}
-		cluster.TLS = &config.TLSConfig{Enabled: true, CACertPath: certPath}
+	tlsChange, err := h.stageTLS(cluster.ID, req.TLS, nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
 	}
+	defer tlsChange.finish()
+	cluster.TLS = tlsChange.cfg
 
 	// AWS clusters always use IAM auth.
 	if platform == "aws" {
@@ -194,6 +206,7 @@ func (h *Handlers) AddConnection(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	tlsChange.commit()
 	writeJSON(w, http.StatusCreated, withCredentialUsername(cluster))
 }
 
@@ -220,6 +233,11 @@ func (h *Handlers) UpdateConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := prepareTLSRequest(&req.TLS); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
 	cluster := config.Cluster{
 		ID:       existing.ID,
 		Name:     req.Name,
@@ -228,23 +246,13 @@ func (h *Handlers) UpdateConnection(w http.ResponseWriter, r *http.Request) {
 		Brokers:  req.Brokers,
 	}
 
-	if req.TLS.Enabled {
-		existingPath := ""
-		if existing.TLS != nil {
-			existingPath = existing.TLS.CACertPath
-		}
-		certPath, err := h.writeCACert(cluster.ID, req.TLS.CACert, existingPath)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "store CA cert: "+err.Error())
-			return
-		}
-		cluster.TLS = &config.TLSConfig{Enabled: true, CACertPath: certPath}
-	} else if existing.TLS != nil && existing.TLS.CACertPath != "" {
-		// TLS disabled — remove old cert file.
-		if err := os.Remove(existing.TLS.CACertPath); err != nil && !os.IsNotExist(err) {
-			log.Printf("warn: remove CA cert %q: %v", existing.TLS.CACertPath, err)
-		}
+	tlsChange, err := h.stageTLS(cluster.ID, req.TLS, existing.TLS)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
 	}
+	defer tlsChange.finish()
+	cluster.TLS = tlsChange.cfg
 
 	// AWS clusters always use IAM auth.
 	if existing.Platform == "aws" {
@@ -314,11 +322,12 @@ func (h *Handlers) UpdateConnection(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	h.pool.evict(existing.ID)
 	if err := h.store.Add(cluster); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	tlsChange.commit()
+	h.pool.evict(existing.ID)
 	writeJSON(w, http.StatusOK, withCredentialUsername(cluster))
 }
 
@@ -330,20 +339,6 @@ func (h *Handlers) DeleteConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Remove keychain entry if present.
-	if cluster.Auth != nil && cluster.Auth.CredentialRef != "" {
-		if err := credentials.Delete(cluster.Auth.CredentialRef); err != nil {
-			log.Printf("warn: delete keyring entry %q: %v", cluster.Auth.CredentialRef, err)
-		}
-	}
-
-	// Remove managed CA cert file if present.
-	if cluster.TLS != nil && cluster.TLS.CACertPath != "" {
-		if err := os.Remove(cluster.TLS.CACertPath); err != nil && !os.IsNotExist(err) {
-			log.Printf("warn: remove CA cert %q: %v", cluster.TLS.CACertPath, err)
-		}
-	}
-
 	if err := h.store.Remove(cluster.ID); err != nil {
 		if errors.Is(err, config.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "connection not found")
@@ -353,6 +348,17 @@ func (h *Handlers) DeleteConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.pool.evict(cluster.ID)
+
+	// The connection is gone; remove its keychain entries and TLS files.
+	if cluster.Auth != nil && cluster.Auth.CredentialRef != "" {
+		if err := credentials.Delete(cluster.Auth.CredentialRef); err != nil {
+			log.Printf("warn: delete keyring entry %q: %v", cluster.Auth.CredentialRef, err)
+		}
+	}
+	if cluster.TLS != nil {
+		removeFile(cluster.TLS.CACertPath)
+		removeClientKeyPair(cluster.TLS)
+	}
 	h.lagStore.discardConnection(cluster.ID, time.Now())
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -389,13 +395,13 @@ func (h *Handlers) ConnectionStatus(w http.ResponseWriter, r *http.Request) {
 	identity := <-identityCh // STS result ready by now (Kafka is slower)
 
 	if err != nil {
-		writeJSON(w, http.StatusOK, statusResponse{Connected: false, Error: err.Error(), Identity: identity})
+		writeJSON(w, http.StatusOK, statusResponse{Connected: false, Error: describeConnectError(err, cluster), Identity: identity})
 		return
 	}
 
 	meta, err := admClient.BrokerMetadata(ctx)
 	if err != nil {
-		writeJSON(w, http.StatusOK, statusResponse{Connected: false, Error: err.Error(), Identity: identity})
+		writeJSON(w, http.StatusOK, statusResponse{Connected: false, Error: describeConnectError(err, cluster), Identity: identity})
 		return
 	}
 
@@ -405,23 +411,6 @@ func (h *Handlers) ConnectionStatus(w http.ResponseWriter, r *http.Request) {
 		ControllerID: meta.Controller,
 		Identity:     identity,
 	})
-}
-
-// writeCACert saves PEM content to certsDir/<id>.pem and returns the path.
-// If pemContent is empty and existingPath is non-empty, the existing path is preserved.
-// If both are empty, returns "".
-func (h *Handlers) writeCACert(id, pemContent, existingPath string) (string, error) {
-	if pemContent == "" {
-		return existingPath, nil // nothing new — keep whatever was there
-	}
-	if err := os.MkdirAll(h.certsDir, 0700); err != nil {
-		return "", err
-	}
-	dest := filepath.Join(h.certsDir, id+".pem")
-	if err := os.WriteFile(dest, []byte(pemContent), 0600); err != nil {
-		return "", err
-	}
-	return dest, nil
 }
 
 // ConnectionSession godoc
