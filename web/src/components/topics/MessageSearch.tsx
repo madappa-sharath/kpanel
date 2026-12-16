@@ -6,7 +6,7 @@ import { SearchField } from '#/components/shared/SearchField'
 import { sdkButtonClass } from '#/components/sdk/styles'
 import { formatNumber } from '#/lib/utils'
 import type { SearchRequest, SearchResponse } from '#/types/topic'
-import { MessageFilterInput, MessageList, filterMessages } from './MessageList'
+import { MessageList, MessageListTools, filterMessages } from './MessageList'
 import { SearchSyntaxHelp } from './SearchSyntaxHelp'
 import {
   NEWEST,
@@ -98,12 +98,14 @@ function emptyMessage(result: SearchResponse | null, filtering: boolean): string
 }
 
 interface MessageSearchProps {
+  clusterId: string
+  topicName: string
   partitions: number[]
   onSearch: (opts: SearchRequest) => Promise<SearchResponse>
 }
 
 /** Server-side search over a topic by text or JSON field expression. */
-export function MessageSearch({ partitions, onSearch }: MessageSearchProps) {
+export function MessageSearch({ clusterId, topicName, partitions, onSearch }: MessageSearchProps) {
   const [query, setQuery] = useState('')
   const [partition, setPartition] = useState('all')
   const [start, setStart] = useState<StartPoint>(NEWEST)
@@ -228,11 +230,13 @@ export function MessageSearch({ partitions, onSearch }: MessageSearchProps) {
             </span>
           )}
           {resultMessages.length > 0 && (
-            <MessageFilterInput
+            <MessageListTools
               value={filterText}
               onChange={setFilterText}
               total={resultMessages.length}
-              shown={displayMessages.length}
+              shown={displayMessages}
+              clusterId={clusterId}
+              topicName={topicName}
             />
           )}
         </div>

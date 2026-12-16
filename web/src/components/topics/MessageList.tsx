@@ -7,27 +7,37 @@ import { SearchField } from '#/components/shared/SearchField'
 import { sdkResizableHandleClass } from '#/components/sdk/styles'
 import { cn, formatBytes, formatNumber, relativeTime } from '#/lib/utils'
 import type { Message } from '#/types/topic'
+import { MessageExportMenu } from './MessageExportMenu'
 import { MessageInspector } from './MessageInspector'
 import { messageId, summarizePayload } from './messageFormat'
 
 export { filterMessages } from './messageFormat'
 
-export function MessageFilterInput({
+/**
+ * Filter box and Export menu above the message list. Export writes the rows
+ * the filter leaves shown.
+ */
+export function MessageListTools({
   value,
   onChange,
   total,
   shown,
+  clusterId,
+  topicName,
 }: {
   value: string
   onChange: (next: string) => void
   total: number
-  shown: number
+  shown: Message[]
+  clusterId: string
+  topicName: string
 }) {
+  const narrowed = shown.length < total
   return (
     <div className="flex items-center gap-2">
       {value !== '' && (
         <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-          {formatNumber(shown)} / {formatNumber(total)}
+          {formatNumber(shown.length)} / {formatNumber(total)}
         </span>
       )}
       <SearchField
@@ -39,6 +49,12 @@ export function MessageFilterInput({
         onValueChange={onChange}
         className="h-7 w-60"
         inputClassName="text-xs"
+      />
+      <MessageExportMenu
+        messages={shown}
+        narrowed={narrowed}
+        clusterId={clusterId}
+        topicName={topicName}
       />
     </div>
   )
